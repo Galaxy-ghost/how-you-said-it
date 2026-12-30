@@ -41,6 +41,17 @@ test("names join and split without losing the time or original hearing", () => {
   assert.equal(correct(split.take, 0, "Kadenzo").take.words.length, 1);
 });
 
+test("editing the last recognized word leaves the pending sounds in place", () => {
+  const original = take("Barbara", "O", "O");
+  for (const w of original.words.slice(1)) {
+    w.heard = "";
+    w.id = -w.id;
+  }
+  const result = correct(original, 0, "Barbra");
+  assert.deepEqual(result.take.words.slice(1), original.words.slice(1));
+  assert.equal(result.take.words[0].end, 1);
+});
+
 test("browser remembers and forgets a correction across reloads", () =>
   browser(async (page) => {
     await page.evaluate(async () => {

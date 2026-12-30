@@ -7,7 +7,7 @@ const common = new Set(
   ),
 );
 
-function key(text: string) {
+export function key(text: string) {
   return text
     .normalize("NFKC")
     .toLowerCase()
@@ -88,6 +88,7 @@ function replace(take: Take, rule: Correction, only: number | undefined) {
     const last = take.words[i + 1];
     const matchPair =
       last &&
+      last.id >= 0 &&
       last.start - current.end < 0.45 &&
       key(`${current.heard} ${last.heard}`) === rule.heard;
     if (
@@ -99,7 +100,7 @@ function replace(take: Take, rule: Correction, only: number | undefined) {
       continue;
     }
     let end = i + (matchPair ? 2 : 1);
-    while (end < take.words.length && !take.words[end].heard) end++;
+    while (end < take.words.length && take.words[end].id >= 0 && !take.words[end].heard) end++;
     const before = take.words.slice(i, end);
     if (before.map((w) => w.text).join(" ") === rule.text) {
       words.push(...before);
