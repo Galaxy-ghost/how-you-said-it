@@ -1,12 +1,52 @@
 <!doctype html>
 <html lang="en">
-	<head>
-		<meta charset="utf-8">
-		<meta name="viewport" content="width=device-width, initial-scale=1">
-		<title>Caption engine</title>
-		<link rel="icon" href="data:,">
-	</head>
-	<body>
-		<script type="module" src="/src/main.ts"></script>
-	</body>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src 'self' https://huggingface.co https://cas-bridge.xethub.hf.co https://cdn-lfs.hf.co https://cdn-lfs-us-1.hf.co; media-src 'self' blob:; img-src 'self' data:; font-src 'self'; style-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta name="referrer" content="no-referrer">
+<meta property="og:title" content="How You Said It">
+<meta property="og:description" content="Captions shaped by your voice. Your video stays in your browser.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://galaxy-ghost.github.io/how-you-said-it/">
+<meta property="og:image" content="https://galaxy-ghost.github.io/how-you-said-it/docs/how-you-said-it.png">
+<meta name="twitter:card" content="summary_large_image">
+<title>How You Said It</title>
+<meta name="description" content="Captions shaped by your voice. Free, no account, and your video stays on your computer.">
+<meta name="theme-color" content="#0c0a09">
+<link rel="icon" href="./demo/o.png" type="image/png">
+<link rel="preload" href="./fonts/Anybody.ttf" as="fetch" crossorigin>
+<link rel="stylesheet" href="./src/page/style.css">
+<body>
+<main id="app">
+  <h1>How You Said It</h1>
+  <section id="pic" aria-label="The film">
+    <canvas id="picture" role="img" aria-label="The film with its words on it"></canvas>
+    <div id="tags"></div>
+    <button id="cursor" hidden aria-describedby="cursor-help"></button>
+    <p id="cursor-help" class="unseen">Left and right move from word to word. Up and down make it louder or quieter. Enter changes the spelling.</p>
+    <div id="edge" hidden role="slider" tabindex="0" aria-orientation="vertical" aria-label="How much of the picture the voice may take" aria-valuemin="20" aria-valuemax="100"><span></span></div>
+    <div id="told" class="told" hidden></div>
+  </section>
+
+  <p id="aloud" class="unseen" role="status"></p>
+
+  <div id="reel">
+    <canvas aria-hidden="true"></canvas>
+    <i aria-hidden="true"></i>
+    <input type="range" min="0" step="0.05" value="0" aria-label="Move through the film">
+  </div>
+
+  <div id="say">
+    <land-word id="name" aria-hidden="true"></land-word>
+    <p aria-live="polite"></p>
+    <button id="undo" hidden>Put it back</button>
+  </div>
+
+  <div id="make" class="stack" role="group" aria-label="Controls"></div>
+  <div id="take" class="stack" role="group" aria-label="Take it"></div>
+  <input id="file" type="file" accept="video/*,audio/*" hidden>
+  <div id="drop" aria-hidden="true"><land-word></land-word></div>
+</main>
+<script type="module" src="./src/main.ts"></script>
+</body>
 </html>
