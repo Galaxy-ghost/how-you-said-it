@@ -15,15 +15,26 @@ export type ListenOptions = {
 export type Request = Pick<ListenOptions, "harder" | "language"> & { samples: Float32Array };
 export type Reply = Progress | { stage: "done"; take: Take } | { stage: "error"; message: string };
 
+// Give speech first use of bandwidth and the GPU when a film opens.
+const starting = new Set<Promise<void>>();
+
+export async function firstWords() {
+  await Promise.resolve();
+  await Promise.all(starting);
+}
+
 export async function listen(samples: Float32Array, options: ListenOptions = {}): Promise<Take> {
   const { signal, onProgress, harder, language } = options;
   signal?.throwIfAborted();
   const worker = new Worker(new URL("./listen.worker.ts", import.meta.url), { type: "module" });
   const { promise, resolve, reject } = Promise.withResolvers<Take>();
+  const first = Promise.withResolvers<void>();
+  starting.add(first.promise);
   const abort = () => reject(signal?.reason);
   signal?.addEventListener("abort", abort);
   try {
     worker.onmessage = ({ data }: MessageEvent<Reply>) => {
+      if (data.stage === "listen" && data.words.length) first.resolve();
       if (data.stage === "done") resolve(data.take);
       else if (data.stage === "error") reject(new Error(data.message));
       else onProgress?.(data);
@@ -33,6 +44,8 @@ export async function listen(samples: Float32Array, options: ListenOptions = {})
     return applyCorrections(await promise, listCorrections());
   } finally {
     signal?.removeEventListener("abort", abort);
+    first.resolve();
+    starting.delete(first.promise);
     worker.terminate();
   }
 }
