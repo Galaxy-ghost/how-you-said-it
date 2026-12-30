@@ -13,6 +13,11 @@ test("steady notes stay level and a 30 dB change is clear", () => {
   const flat = measure(note, words);
   assert.ok(Math.abs(flat.medianHz - 200) < 1);
   assert.ok(flat.words.every((w) => Math.abs(w.force - 0.5) < 0.01));
+  const evenEnglish = measure(note, [
+    { ...words[0], text: "the" },
+    { ...words[1], text: "morning" },
+  ]);
+  assert.ok(evenEnglish.words.every((w) => Math.abs(w.force - 0.5) < 0.01));
   const dynamic = measure(
     note.map((v, i) => v * 10 ** ((i < 16000 ? -18 : 12) / 20)),
     words,

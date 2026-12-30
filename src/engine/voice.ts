@@ -8,6 +8,10 @@ const weak = new Set(
   ),
 );
 
+export function isWeak(text: string) {
+  return weak.has(text.toLowerCase().replace(/[^a-z']/g, ""));
+}
+
 function median(values: number[]) {
   values.sort((a, b) => a - b);
   const middle = Math.floor(values.length / 2);
@@ -81,7 +85,11 @@ function analyze(samples: Float32Array) {
   const ceiling = Math.max(-50, sorted[Math.floor(frames * 0.99)] ?? 0);
   for (let i = 0; i < frames; i++)
     envelope[i] = Math.min(1, Math.max(0, 1 + (envelope[i] - ceiling) / 40));
-  return { envelope, band, hz, medianHz };
+  const speech = sorted.filter((db) => db > ceiling - 35);
+  const range = speech.length
+    ? speech[Math.floor(0.9 * speech.length)] - speech[Math.floor(0.1 * speech.length)]
+    : 0;
+  return { envelope, band, hz, medianHz, contrast: Math.min(1, range / 12) };
 }
 
 function emphasis({ text, start, end }: HeardWord, energy: number, notes: number[]) {
@@ -93,12 +101,12 @@ function emphasis({ text, start, end }: HeardWord, energy: number, notes: number
     10 * Math.log10(energy + 1e-9) +
     2 * length +
     0.35 * Math.min(8, movement) -
-    (weak.has(key) ? (key.length <= 2 ? 12 : 8) : 0)
+    (isWeak(text) ? (key.length <= 2 ? 12 : 8) : 0)
   );
 }
 
 export function measure(samples: Float32Array, heard: HeardWord[]): Take {
-  const { envelope, band, hz, medianHz } = analyze(samples);
+  const { envelope, band, hz, medianHz, contrast } = analyze(samples);
   const words = heard.map(({ text, start, end }, id) => {
     const first = Math.floor(start * ENVELOPE_HZ);
     const last = Math.max(first, Math.ceil(end * ENVELOPE_HZ) - 1);
@@ -134,6 +142,7 @@ export function measure(samples: Float32Array, heard: HeardWord[]): Take {
   });
   // A fixed scale preserves small differences in even readings and large differences in shouts.
   const center = median(words.map((w) => w.force));
-  for (const word of words) word.force = 0.5 + 0.5 * Math.tanh((word.force - center) / 13);
+  for (const word of words)
+    word.force = 0.5 + 0.5 * Math.tanh(((word.force - center) * contrast) / 13);
   return { words, envelope, medianHz, duration: samples.length / SAMPLE_RATE };
 }

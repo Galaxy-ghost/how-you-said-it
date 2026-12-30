@@ -50,6 +50,10 @@ test("Whisper hears the scene once, skips silence and releases on cancel", { tim
     console.log(words.map((w) => w.text).join(" "));
     assert.equal(words.filter((w) => /Barbra/i.test(w.text)).length, 2);
     assert.equal(words.filter((w) => /Johnny/i.test(w.text)).length, 1);
+    for (const word of words) {
+      if (/^(child|Barbara|Johnny|afraid|now|Stop)\b/i.test(word.heard))
+        assert.ok(word.force >= 0.5, word.heard);
+    }
     assert.ok(words.length > 42 && words.length < 60);
     assert.ok(
       words.every(

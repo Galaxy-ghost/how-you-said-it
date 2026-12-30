@@ -1,5 +1,5 @@
 import type { HeardWord } from "../score.ts";
-import { SAMPLE_RATE } from "./voice.ts";
+import { isWeak, SAMPLE_RATE } from "./voice.ts";
 
 type Span = { start: number; end: number };
 const step = 512 / SAMPLE_RATE;
@@ -78,7 +78,7 @@ export function align(chunks: Chunk[], piece: Span, spans: Span[]) {
     if (!overlap) continue;
     const from = Math.max(start, overlap.start);
     const to = Math.min(end, overlap.end);
-    if (to - from < 0.02 || to - from < (end - start) * 0.4) continue;
+    if (to <= from || to - from < (end - start) * 0.4) continue;
     const prev = words.at(-1);
     if (prev && /^\p{P}+$/u.test(text.trim())) {
       prev.text += text.trim();
@@ -86,6 +86,40 @@ export function align(chunks: Chunk[], piece: Span, spans: Span[]) {
     } else words.push({ text: text.trim(), start: from, end: to });
   }
   return groupCharacters(words);
+}
+
+// Whisper sometimes attaches a stressed vowel to the preceding article,
+// then assigns only the quiet consonant tail to the phrase's last word.
+export function refineEndings(words: HeardWord[], samples: Float32Array) {
+  for (let i = 1; i < words.length; i++) {
+    const word = words[i],
+      prev = words[i - 1];
+    if (!/[.!?]$/u.test(word.text) || isWeak(word.text)) continue;
+    if (
+      isWeak(prev.text) &&
+      !/[.,!?]$/u.test(prev.text) &&
+      word.start - prev.end < 0.03 &&
+      prev.end - prev.start > 0.25
+    ) {
+      const earliest = Math.max(prev.start + 0.14, word.start - 0.24);
+      const boundary = Math.round(word.start * SAMPLE_RATE);
+      const first = Math.round(earliest * SAMPLE_RATE);
+      let before = 0,
+        after = 0;
+      for (let j = first; j < boundary; j++) before += samples[j] ** 2;
+      for (let j = boundary; j < boundary + (boundary - first) && j < samples.length; j++)
+        after += samples[j] ** 2;
+      if (before > 2 * after) word.start = prev.end = earliest;
+    }
+    const next = words[i + 1];
+    if (
+      next &&
+      word.end - word.start < 0.15 &&
+      next.start > word.end &&
+      next.start - word.end < 0.24
+    )
+      word.end = next.start;
+  }
 }
 
 const cjk = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u;

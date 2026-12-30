@@ -5,7 +5,7 @@ import wasm from "onnxruntime-web/ort-wasm-simd-threaded.asyncify.wasm?url";
 import * as ort from "onnxruntime-web/webgpu";
 import type { HeardWord } from "../score.ts";
 import type { Reply, Request } from "./listen.ts";
-import { align, phrases, pieces } from "./speech.ts";
+import { align, phrases, pieces, refineEndings } from "./speech.ts";
 import { measure, SAMPLE_RATE } from "./voice.ts";
 
 ort.env.wasm.wasmPaths = { wasm: new URL(wasm, self.location.href).href };
@@ -96,6 +96,7 @@ async function run({ samples, language, harder }: Request) {
         result = await transcribe(model);
       }
       const batch = align(result.chunks ?? [], part, spans);
+      if (language === "en" || language === "english") refineEndings(batch, samples);
       words.push(...batch);
       send({ stage: "listen", seconds: part.end, words: batch });
     }
