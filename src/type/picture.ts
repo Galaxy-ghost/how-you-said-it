@@ -183,8 +183,12 @@ class Picture implements Painter {
         land: { x0: 0, x1: 1, y0: rows.top ?? 0, y1: rows.bottom ?? 1 },
         left: rows.left ?? 0,
       });
-    const set =
+    const said =
       rows?.set ?? spoken(this.planned, t, { limit: frame.limit, calm: this.settings.calm });
+    // Nobody can stand in front of a row before they are found, so until then every row stays low, away from faces.
+    const set = waiting
+      ? said.map((r) => ({ ...r, sky: false, behind: false, clear: undefined }))
+      : said;
     return divide(set, frame, lettersFor(this.settings.language));
   }
   draw(
