@@ -5,6 +5,7 @@ import wasm from "onnxruntime-web/ort-wasm-simd-threaded.asyncify.wasm?url";
 import * as ort from "onnxruntime-web/webgpu";
 import type { HeardWord } from "../score.ts";
 import type { Reply, Request } from "./listen.ts";
+import { whisperModel, whisperRevisions } from "./models.ts";
 import { align, phrases, refineEndings, type Span } from "./speech.ts";
 import { PITCH_MARGIN, SAMPLE_RATE, voiceAnalysis } from "./voice.ts";
 
@@ -53,13 +54,9 @@ async function activity(length: number, analysis: ReturnType<typeof voiceAnalysi
     await model.release();
   }
 }
-const revisions = {
-  base: "608c49e61301901684bc36cac8f74b95ff6b5a8e",
-  small: "65caa70f294b46e1c33ff820aae6b16d048ab818",
-};
-async function transcriber(name: keyof typeof revisions, device: "webgpu" | "wasm") {
-  return pipeline("automatic-speech-recognition", `onnx-community/whisper-${name}_timestamped`, {
-    revision: revisions[name],
+async function transcriber(name: keyof typeof whisperRevisions, device: "webgpu" | "wasm") {
+  return pipeline("automatic-speech-recognition", whisperModel(name), {
+    revision: whisperRevisions[name],
     device,
     dtype:
       device === "webgpu"

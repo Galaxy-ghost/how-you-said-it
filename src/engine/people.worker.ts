@@ -2,21 +2,19 @@ import { VideoSampleSink } from "mediabunny";
 import wasm from "onnxruntime-web/ort-wasm-simd-threaded.asyncify.wasm?url";
 import { env, InferenceSession, Tensor } from "onnxruntime-web/webgpu";
 import { type FilmFrame, height, packMask } from "./cutouts.ts";
+import { peopleModel, peopleRevision } from "./models.ts";
 import { inputFor } from "./source.ts";
 
 env.wasm.wasmPaths = { wasm: new URL(wasm, self.location.href).href };
 env.wasm.numThreads = 1;
 
-const model = "clickup/pp-humansegv2-lite-onnx";
-const revision = "038128d0f16f3fc21bd775409e817b5e90786d15";
-
 async function modelBytes(file: string) {
-  const pinned = `https://huggingface.co/${model}/resolve/${revision}/`;
+  const pinned = `https://huggingface.co/${peopleModel}/resolve/${peopleRevision}/`;
   const key = pinned + file;
   const cache = await self.caches?.open("how-you-said-it-people").catch(() => undefined);
   const saved = await cache?.match(key).catch(() => undefined);
   const local = import.meta.env.VITE_MODEL_PATH;
-  const response = saved ?? (await fetch(local ? `${local}${model}/${file}` : key));
+  const response = saved ?? (await fetch(local ? `${local}${peopleModel}/${file}` : key));
   if (!response.ok) throw new Error("Could not load the people model.");
   if (cache) {
     try {
