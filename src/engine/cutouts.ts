@@ -96,11 +96,13 @@ export class Cutouts implements People {
     return this.film[frame]?.start ?? Infinity;
   }
   frameAt(t: number) {
+    // Browser mediaTime has microsecond precision. A rounded timestamp still belongs to that frame.
+    const through = t + 0.000001;
     let lo = 0,
       hi = this.frames;
     while (lo < hi) {
       const mid = (lo + hi) >>> 1;
-      if (this.film[mid].start <= t) lo = mid + 1;
+      if (this.film[mid].start <= through) lo = mid + 1;
       else hi = mid;
     }
     return lo - 1;
