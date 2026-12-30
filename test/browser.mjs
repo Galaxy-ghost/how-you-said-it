@@ -1,8 +1,14 @@
+import { mkdtempSync, rmSync } from "node:fs";
 import { chromium } from "playwright-core";
 import { createServer } from "vite";
 
+// Concurrent test processes must not invalidate one another's optimized worker imports.
+const cacheDir = mkdtempSync("node_modules/.vite-engine-");
+process.on("exit", () => rmSync(cacheDir, { recursive: true, force: true }));
+
 export async function browser(run, args = []) {
   const server = await createServer({
+    cacheDir,
     logLevel: "error",
     define: {
       "import.meta.env.VITE_MODEL_PATH": JSON.stringify(
