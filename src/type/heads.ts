@@ -105,7 +105,7 @@ function measure(
 export class Heads {
   private centers = new Map<number, number>();
   private silhouettes = new Map<number, ReturnType<typeof findHeads>>();
-  private tracks = new Map<number, { chin: number; brow: number }>();
+  private tracks = new Map<number, { chin: number; brow: number; crown: number }>();
   constructor(
     readonly people: People,
     readonly crop: (t: number) => Box,
@@ -160,7 +160,8 @@ export class Heads {
     const heads = this.silhouettes.get(f) ?? findHeads(cover, f * cols * rows, cols, rows);
     this.silhouettes.set(f, heads);
     let chin = 0,
-      brow = 1;
+      brow = 1,
+      crown = 1;
     for (const h of heads) {
       const x0 = (h.left - crop.x) / crop.w,
         x1 = (h.right - crop.x) / crop.w,
@@ -168,8 +169,9 @@ export class Heads {
       if (Math.min(x1, 1) - Math.max(x0, 0) < 0.35 * (x1 - x0) || tall < 0.05) continue;
       chin = Math.max(chin, (h.chin - crop.y) / crop.h + 0.02 + 0.1 * tall);
       brow = Math.min(brow, (h.crown - crop.y) / crop.h + 0.3 * tall);
+      crown = Math.min(crown, (h.crown - crop.y) / crop.h);
     }
-    const result = { chin, brow };
+    const result = { chin, brow, crown };
     // A live detection may still change the crop inside the last 30 frames.
     if (f + 30 < this.people.frames) this.tracks.set(f, result);
     return result;
@@ -179,21 +181,14 @@ export class Heads {
       [from, to] = this.bounds(f);
     const within = (j: number) => Math.max(from, Math.min(to - 1, j));
     const local = Array.from({ length: 37 }, (_, i) => this.measure(within(f + i - 18)));
-    let chin = 0,
-      brow = 0;
-    for (let j = 0; j < 25; j++) {
-      let low = 0,
-        high = 1;
-      for (let i = j; i <= j + 12; i++) {
-        low = Math.max(low, local[i].chin);
-        high = Math.min(high, local[i].brow);
-      }
-      chin += low;
-      brow += high;
-    }
-    return {
-      chin: Math.min(1, Math.max(chin / 25, local[16].chin, local[18].chin, local[20].chin)),
-      brow: Math.min(brow / 25, local[16].brow, local[18].brow, local[20].brow),
+    // The highest a line may never reach, or the lowest, over the last quarter second. Averaged, so nothing jumps.
+    const steady = (side: "chin" | "brow" | "crown") => {
+      const extreme = side === "chin" ? Math.max : Math.min;
+      let sum = 0;
+      for (let j = 0; j < 25; j++)
+        sum += extreme(...local.slice(j, j + 13).map((heads) => heads[side]));
+      return extreme(sum / 25, local[16][side], local[18][side], local[20][side]);
     };
+    return { chin: Math.min(1, steady("chin")), brow: steady("brow"), crown: steady("crown") };
   }
 }

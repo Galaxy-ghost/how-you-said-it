@@ -119,7 +119,7 @@ class Picture implements Painter {
       H,
       land,
       limit: settings.limit,
-      ...(known ? heads.at(t) : { chin: 0, brow: 1 }),
+      ...(known ? heads.at(t) : { chin: 0, brow: 1, crown: 1 }),
       cover: known ? coverAt(heads, t, this.crop(t)) : null,
     };
   }

@@ -22,7 +22,7 @@ export type Row = {
   items: Item[];
   sky?: boolean;
   fill?: boolean;
-  clear?: boolean;
+  clear?: Plan["clear"];
   lift?: number;
   behind?: boolean;
 };
@@ -33,6 +33,7 @@ type Frame = {
   land: typeof NO_EDGES;
   chin: number;
   brow: number;
+  crown: number;
   cover: ReturnType<typeof coverAt> | null;
   limit: number;
   left?: number;
@@ -46,6 +47,7 @@ import { stemRange } from "./glyphs.ts";
 import { claim, leftward, strength } from "./lines.ts";
 
 const LEAD = 0.05;
+const LEAVE = 0.16;
 const ARRIVE = 0.62; // a word is this much of its size in its first frame, so it is read at once
 const clamp = (x: number, a = 0, b = 1) => Math.min(b, Math.max(a, x));
 const smooth = (a: number, b: number, x: number) => {
@@ -88,8 +90,8 @@ export function spoken(
 
 function speaking(line: Line, n: number, t: number, limit: number) {
   const { exit, cutShort } = line;
-  if (t < line.start - LEAD || t > exit + (cutShort ? 0 : 0.16)) return [];
-  const leave = 1 - clamp((t - exit) / 0.16) ** 2;
+  if (t < line.start - LEAD || t > exit + (cutShort ? 0 : LEAVE)) return [];
+  const leave = 1 - clamp((t - exit) / LEAVE) ** 2;
   const yielded = 1 - 0.5 * settle(t - line.nextStart, 0.12);
   const lift = hand(line);
   return line.rows.map((words, r) => {
@@ -186,17 +188,17 @@ function row(
     behind,
     lift,
     sky: plan.sky && behind,
-    clear: plan.clear && behind,
+    clear: behind ? plan.clear : undefined,
   };
 }
 
-const NO_PLAN = { sky: false, clear: false, front: Infinity, until: Infinity };
+const NO_PLAN: Plan = { sky: false, front: Infinity, until: Infinity };
 
 /* ---- where the person stands ---- */
 
 /**
  * One choice for each line in each shot. `front` is how many of its lowest rows lie in front of the body. The rows behind
- * it stand on the ground, or hang from the sky, or hang clear above the brows where a head would hide too much.
+ * it stand on the ground, or hang from the sky, or hang clear above the brows or the hair where a head would hide too much.
  * Rows in front never rise past the chin, so no choice can cut a face.
  * The line is also broken into rows here, because the land under a chin is wider than the land of the whole frame.
  */
@@ -226,8 +228,11 @@ export function planLines(
     const grounded = mine && (mine.front || !mine.sky),
       above = its && its.front < next.rows.length;
     const inTheWay = grounded && above && (its.sky || mine.front);
-    if (inTheWay && line.exit > next.start - LEAD) line.exit = next.start - LEAD;
-    line.cutShort = line.exit <= next.start - LEAD + 0.001 && line.exit < line.end + 1.1;
+    const gone = next.start - LEAD;
+    if (inTheWay) line.exit = Math.min(line.exit, gone);
+    line.cutShort =
+      line.exit <= gone + 0.001 &&
+      (inTheWay ? line.exit + LEAVE > gone : line.exit < line.end + 1.1);
   });
 }
 
@@ -245,7 +250,8 @@ function planShots(line: Line, people: Heads, frameAt: FrameAt, options: { limit
       ...(mayHang && front < n
         ? [
             { front, sky: true },
-            { front, sky: true, clear: true },
+            { front, sky: true, clear: "brow" as const },
+            { front, sky: true, clear: "crown" as const },
           ]
         : []),
     ]).flat();
@@ -263,6 +269,9 @@ function planShots(line: Line, people: Heads, frameAt: FrameAt, options: { limit
   if (plans.length) plans[plans.length - 1].until = Infinity;
   return { rows: line.rows, plans, worth: long ? sum / long : 0 };
 }
+
+// Letters somebody stands in front of are the point of all this. They are given up only for words that would be lost.
+const COST_OF_CLEAR = { brow: 0.03, crown: 0.1 };
 
 // How well a line reads with this plan, from 0 to 1, over the time it is on screen.
 function read(
@@ -289,15 +298,19 @@ function read(
       all = 0,
       worst = 1;
     live.forEach((r, k) => {
-      const hidden = r.behind && seen[k] ? seen[k].reduce((a, b) => a + b, 0) / seen[k].length : 0;
+      const { open, spoiled } = r.behind && seen[k] ? through(seen[k]) : { open: 1, spoiled: 0 };
       const size = clamp(heights[k] / fair[k]) ** 0.5;
       const letters = r.items.reduce(
         (a, it) => a + it.letters.reduce((b, l) => b + Math.min(1.5, l.width), 0),
         0.01,
       );
-      const shape = Math.log((wide * (1 - hidden)) / letters / (heights[k] * room) / 0.6); // 0.6 is a letter at ease
-      const depth = hidden > 0.06 && hidden < 0.45 ? 0.1 : 0; // a word behind somebody is worth a little
-      const legible = size * smooth(0.75, 0.1, hidden) * Math.exp((-shape * shape) / 4);
+      const shape = Math.log((wide * open) / letters / (heights[k] * room) / 0.6); // 0.6 is a letter at ease
+      const depth = open < 0.94 && open > 0.55 ? 0.1 : 0; // a word behind somebody is worth a little
+      const legible =
+        size *
+        smooth(0.15, 0.65, open) *
+        (1 - spoiled) ** 1.5 *
+        Math.exp((-shape * shape) / (shape < 0 ? 2.4 : 4)); // narrow letters are harder to read than wide ones
       good += wanted[k] * (legible + depth);
       all += wanted[k];
       worst = Math.min(worst, legible);
@@ -308,7 +321,20 @@ function read(
       n++;
     }
   }
-  return n ? sum / n - (plan.clear ? 0.03 : 0) : 0;
+  return n ? sum / n - (plan.clear ? COST_OF_CLEAR[plan.clear] : 0) : 0;
+}
+
+// What is left of a row behind somebody: how much of its width shows, and what share of its letters is cut.
+// Letters make way for a body that fills the row. The top of a head cuts through them.
+function through(seen: Float32Array) {
+  let open = 0,
+    cut = 0;
+  for (const covered of seen) {
+    const here = 1 - 0.97 * covered;
+    open += here;
+    cut += here * smooth(0.15, 0.6, covered);
+  }
+  return { open: open / seen.length, spoiled: cut / open };
 }
 
 /** How covered each column of the picture is between two heights, or null where nobody is known. */
@@ -440,7 +466,8 @@ export function poster(
  * How tall each row really gets, as shares of the land. Rows stand on the ground and grow up, or hang from the sky.
  * When they ask for more than there is, they share it. Rows in front of the body share what is under the chin.
  */
-function share(rows: Row[], { W, H, land, chin, brow, cover, limit }: Frame) {
+function share(rows: Row[], frame: Frame) {
+  const { W, H, land, chin, cover, limit } = frame;
   const gutter = Math.max(2, Math.round(Math.min(W, H) * 0.0075));
   const top = land.y0 * H,
     bottom = land.y1 * H - gutter / 2,
@@ -476,13 +503,13 @@ function share(rows: Row[], { W, H, land, chin, brow, cover, limit }: Frame) {
   const front = heights.reduce((a, h, i) => a + (isFront(live[i]) ? h : 0), 0);
   const under = Math.max(0.02, (bottom - chin * H) / room);
   if (front > under) {
-    const rest = heights.reduce((a, h) => a + h, 0) - front;
-    const more = rest
-      ? Math.min(
-          1 + (front - under) / rest,
-          Math.max(1, wanted.reduce((a, h, i) => a + (isFront(live[i]) ? 0 : h), 0) / rest),
-        )
-      : 1;
+    // The voice asked for this land, so what a chin takes from the rows in front goes to the rows behind.
+    // They grow past their own share only when the whole line is loud enough to fill the picture.
+    const rest = heights.reduce((a, h) => a + h, 0) - front,
+      asked = wanted.reduce((a, h, i) => a + (isFront(live[i]) ? 0 : h), 0),
+      left = 1 + (front - under) / Math.max(rest, 0.001),
+      own = Math.max(1, asked / Math.max(rest, 0.001));
+    const more = Math.min(left, own + (left - own) * smooth(0.8, 1.05, total / most));
     // Squeezed under a chin, a quiet row still needs enough height to be read.
     const least = Math.min(0.05, (0.7 * under) / live.filter(isFront).length);
     const small = heights.map((h, i) =>
@@ -493,8 +520,9 @@ function share(rows: Row[], { W, H, land, chin, brow, cover, limit }: Frame) {
   }
 
   const clear = heights.reduce((a, h, i) => a + (live[i].clear ? h : 0), 0),
+    lowest = frame[live.find((r) => r.clear)?.clear ?? "brow"] * H,
     free =
-      Math.max(0.12, (brow * H - top) / room) *
+      Math.max(0.12, (lowest - top) / room) *
       Math.max(1, ...live.map((r) => (r.clear ? (r.lift ?? 1) : 1)));
   if (clear > free) heights = heights.map((h, i) => h * (live[i].clear ? free / clear : 1));
 

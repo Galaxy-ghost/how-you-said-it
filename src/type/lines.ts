@@ -3,7 +3,13 @@ import { joined as JOINED, pieces } from "./fonts.ts";
 export type Ink = number[];
 export type Part = { word: Word; index: number; letters: ReturnType<typeof letters> };
 export type Placed = Part & { quiet: number; ink: Ink };
-export type Plan = { sky: boolean; clear?: boolean; front: number; until: number };
+/** `clear` is how low rows may hang over a head: to its brow, or not past its crown. */
+export type Plan = {
+  sky: boolean;
+  clear?: "brow" | "crown";
+  front: number;
+  until: number;
+};
 export type Line = {
   words: Placed[];
   start: number;
@@ -116,7 +122,7 @@ export function breakLine(line: Line, aspect: number): Line {
       ? { ...w, word: { ...w.word, push: 0 }, letters: letters({ ...w.word, push: 0 }) }
       : w,
   );
-  const breaks = [aspect, aspect * 2.4].map((a) => chooseRows(words, a));
+  const breaks = ways(words, aspect);
   return { ...line, words, breaks, rows: breaks[0] };
 }
 
@@ -181,6 +187,17 @@ function inks(line: Line) {
         ? PAPER
         : INKS[pitch < -4.5 ? 0 : pitch < -1.2 ? 1 : pitch < 3 ? 2 : pitch < 7 ? 3 : 4];
   }
+}
+
+// The land may turn out narrow beside a body, as wide as the frame, or low under a chin and above a head.
+function ways(words: Placed[], aspect: number) {
+  const found = new Map<string, Placed[][]>();
+  for (const shape of [1, 2.4, 0.6, 5]) {
+    const rows = chooseRows(words, aspect * shape);
+    const key = rows.map((r) => r.length).join();
+    if (!found.has(key)) found.set(key, rows);
+  }
+  return [...found.values()];
 }
 
 // Rows are chosen from the voice alone. What a hand adds never moves a word to another row.
