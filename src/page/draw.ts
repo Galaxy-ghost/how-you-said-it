@@ -52,6 +52,8 @@ function draw(t: number, frame: HTMLVideoElement | null) {
       rows: { set, limit: talk.camera ? 0.42 : 1 },
     });
   }
+  // Between letting go and the first look at the recording, the last open mouth stays.
+  if (ui === "talk") return app.view;
   if (fix) {
     const input = spelling();
     const caret =
