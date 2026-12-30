@@ -207,12 +207,13 @@ export function closeFix() {
   const word = app.fix.list.find((p) => p.index === index)?.word;
   app.fix = null;
   $("tags").replaceChildren();
+  if (play && !byKeyboard && !player.playing && $("told").hidden) player.play();
   resume();
   if (byKeyboard) {
     $("cursor").focus();
     const id = word?.id;
     walk(app.film.take.words.findIndex((w) => w.id === id));
-  } else if (play && !player.playing && $("told").hidden) player.play();
+  }
 }
 export function tags() {
   if (!app.fix) return;
