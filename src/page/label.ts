@@ -33,6 +33,7 @@ class LandWord extends HTMLElement {
   #goal = 0;
   #running = false;
   #asked = "";
+  #color = "";
 
   connectedCallback() {
     if (this.#canvas.parentNode) return;
@@ -48,7 +49,8 @@ class LandWord extends HTMLElement {
   set(spec: Spec) {
     const before = this.#spec;
     this.#spec = { ...before, ...spec };
-    if ((Object.keys(spec) as (keyof Spec)[]).every((k) => before[k] === spec[k])) return;
+    const same = (Object.keys(spec) as (keyof Spec)[]).every((k) => before[k] === spec[k]);
+    if (same && this.#color === getComputedStyle(this).color) return;
     this.#text.textContent = this.#spec.text.replace(MAY_BREAK, "");
     this.draw();
   }
@@ -121,9 +123,9 @@ class LandWord extends HTMLElement {
       h = Math.round(H * dpr);
     canvas.width = w;
     canvas.height = h;
-    // A long word on tall land may go on in the next row, where a soft hyphen allows it.
+    // A word may go on in the next row where a soft hyphen allows it, on tall land or when more rows are asked for.
     const words = text
-        .replace(MAY_BREAK, h > 1.1 * w ? " " : "")
+        .replace(MAY_BREAK, h > 1.1 * w || (rows ?? 1) > 1 ? " " : "")
         .split(" ")
         .filter(Boolean)
         .map(bare),
@@ -164,7 +166,8 @@ class LandWord extends HTMLElement {
     for (const c of cells) traceLetter(face, c.text, c, c.weight, path);
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
-    ctx.fillStyle = getComputedStyle(this).color;
+    this.#color = getComputedStyle(this).color;
+    ctx.fillStyle = this.#color;
     ctx.fill(path);
   }
 }

@@ -18,7 +18,8 @@ export type Slab = {
   progress?: number;
   off?: boolean;
 };
-export type Group = Slab[] | { note: string } | { shapes: boolean; slabs: Slab[] };
+/** `shapes` are as wide as the shape they stand for. `small` ones lie in rows where there is no room side by side. */
+export type Group = Slab[] | { note: string } | { kind: "shapes" | "small" | "row"; slabs: Slab[] };
 export type Told = {
   cover?: boolean;
   sky?: number;
@@ -40,7 +41,6 @@ export type Screen = {
   takeLands?: number[];
   under?: string;
   lines?: number;
-  right?: number;
   told?: Told;
 };
 type Context = State & {
@@ -96,8 +96,8 @@ const others = (a: Context) => [
   }),
   slab("every-word", "Every word", { off: !a.take.words.length, act: a.do.saveWords, weight: 0.4 }),
 ];
-const shapes = (a: Context) => ({
-  shapes: true,
+const shapes = (a: Context): Group => ({
+  kind: "shapes",
   slabs: a.shapes.map(({ id, text, aspect, rows }) =>
     slab(`shape-${id}`, text, {
       land: aspect,
@@ -108,6 +108,11 @@ const shapes = (a: Context) => ({
       label: `Shape: ${text.toLowerCase()}`,
     }),
   ),
+});
+// Things few people need. Dark land keeps the eye on the film and on what to do next.
+const seldom = (slabs: Slab[]): Group => ({
+  kind: "small",
+  slabs: slabs.map((s) => ({ ...s, tone: "quiet" })),
 });
 const back = (a: Context, text = "Back to the film") => slab("back", text, { act: a.do.back });
 const credit = { note: "credit" };
@@ -184,17 +189,17 @@ const ready = (a: Context): Screen => {
       lands: a.more ? [1, 1, 1, 1] : [1, 1.15],
       lines: a.more ? 4 : 2,
     };
-  const more = [
+  const more = seldom([
     open(a),
     slab("again", "Heard it wrong", { act: a.do.again }),
     slab("names", "Names it knows", { act: a.do.names }),
-  ];
+  ]);
   return {
     say: a.said ?? help,
     make: [[play(a), sound(a)], shapes(a), [talk(a), camera(a)], more],
-    take: [[video(a)], others(a)],
-    lands: [0.8, 0, 1.4, 0.9],
-    takeLands: [2.4, 1],
+    take: [[video(a)], seldom(others(a))],
+    lands: [0.75, 0, 1.15, 1.2],
+    takeLands: [2.3, 1.2],
     under: "bricks",
   };
 };
@@ -229,7 +234,6 @@ const wait = (a: Context): Screen => {
     ],
     lands: a.phone ? [1.5, 1] : [3, 1, 0.6],
     lines: 3,
-    right: 2,
   };
 };
 
@@ -434,14 +438,17 @@ export const SCREENS: Record<State["ui"], (a: Context) => Screen> = {
           `${a.job.name} (${a.job.bytes}) is in your downloads. ${Math.round(a.duration)} seconds.`,
         ),
       ],
-      [
-        back(a),
-        slab("subtitles", "The subtitles", {
-          off: !a.take.words.length,
-          act: a.do.saveSubtitles,
-          weight: 0.4,
-        }),
-      ],
+      {
+        kind: a.phone ? "row" : "small",
+        slabs: [
+          back(a),
+          slab("subtitles", "The subtitles", {
+            off: !a.take.words.length,
+            act: a.do.saveSubtitles,
+            weight: 0.4,
+          }),
+        ],
+      },
     ],
     lands: [1.7, 1],
     lines: 3,

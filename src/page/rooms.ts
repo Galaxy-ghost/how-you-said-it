@@ -94,7 +94,6 @@ function atWork(vw: number, vh: number, aspect: number) {
       pic: box(x, top, w, h),
       reel,
       say: box(x - GAP - col, 0, col, SAY),
-      sayAlone: box(x - GAP - col, 0, col, tall),
       sayWay: "column",
       make: box(x - GAP - col, SAY + GAP, col, tall - SAY - GAP),
       take: box(x + w + GAP, 0, col, tall),

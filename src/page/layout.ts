@@ -27,12 +27,16 @@ function screen() {
     playing: player.playing,
     duration: app.take.duration,
     shapes: app.source
-      ? shapes(app.source).map((s) => ({
-          id: s.name,
-          aspect: s.width / s.height,
-          text: { film: "As shot", wide: "Wide", tall: "Tall", square: "Square" }[s.name],
-          rows: s.name === "film" ? 2 : 1,
-        }))
+      ? shapes(app.source)
+          .filter((s) => s.name !== "film" || app.source?.hasVideo)
+          .map((s) => ({
+            id: s.name,
+            aspect: s.width / s.height,
+            text: { film: "As shot", wide: "Wide", tall: "Ta\u00adll", square: "Squ\u00adare" }[
+              s.name
+            ],
+            rows: s.name === "wide" ? 1 : 2,
+          }))
       : [],
     languages,
     language:
@@ -120,15 +124,14 @@ export function drawEdge() {
 }
 export function render() {
   const spec = screen(),
-    sides = "sayAlone" in app.room;
+    sides = "take" in app.room;
   const focused = document.activeElement?.closest?.(".stack, .told");
   $("app").toggleAttribute("data-arrival", app.base === "arrival");
   const lines = [...spec.make, ...(spec.take ?? [])],
     lands = [...spec.lands, ...(spec.takeLands ?? [])];
-  // With land on both sides of the picture, the last lines go to the right of it.
-  const left = sides ? lines.length - (spec.take?.length ?? spec.right ?? 1) : lines.length,
+  // With land on both sides of the picture, what is left to do stands to the right of it.
+  const left = sides ? (spec.take ? spec.make.length : 0) : lines.length,
     way = app.room.way ?? spec.under ?? "row";
-  if ("sayAlone" in app.room) put("say", left ? app.room.say : app.room.sayAlone);
   fill($("make"), lines.slice(0, left), lands, way);
   fill($("take"), lines.slice(left), lands.slice(left), way);
   tell(spec.told);
@@ -170,10 +173,12 @@ function fill(stack: HTMLElement, lines: Group[], lands: number[], way: string) 
       line = el("div", { className: "line" });
       line.dataset.i = String(i);
     }
-    const shapes = "shapes" in spec,
-      note = "note" in spec;
-    const list = Array.isArray(spec) ? spec : shapes ? spec.slabs : [];
+    const note = "note" in spec,
+      kind = "kind" in spec ? spec.kind : null,
+      shapes = kind === "shapes";
+    const list = Array.isArray(spec) ? spec : note ? [] : spec.slabs;
     line.classList.toggle("shapes", shapes);
+    line.classList.toggle("small", kind === "small");
     line.classList.toggle("note", note);
     if (note)
       line.innerHTML = `<span><button data-demo>Edit this film</button> ·  Night of the Living Dead, 1968, public domain. <a href="${CODE}">The code</a></span>`;
@@ -230,6 +235,10 @@ function dress(s: Slab) {
   e.className = `slab ${s.tone ?? ""} ${e.classList.contains("coming") ? "coming" : ""}`;
   const word = e.querySelector("land-word"),
     small = e.querySelector("small");
+  if (small && small.textContent !== (s.small ?? "")) small.textContent = s.small ?? "";
+  if (small) small.hidden = !s.small;
+  if (s.pressed != null) e.setAttribute("aria-pressed", String(s.pressed));
+  else e.removeAttribute("aria-pressed");
   word?.set({
     text: s.text,
     weight: s.weight,
@@ -237,11 +246,6 @@ function dress(s: Slab) {
     rows: s.rows,
     voice: s.voice && !calm.matches ? voiceIn : undefined,
   });
-  if (!small) return e;
-  if (small.textContent !== (s.small ?? "")) small.textContent = s.small ?? "";
-  small.hidden = !s.small;
-  if (s.pressed != null) e.setAttribute("aria-pressed", String(s.pressed));
-  else e.removeAttribute("aria-pressed");
   if (s.label) e.setAttribute("aria-label", s.label);
   else e.removeAttribute("aria-label");
   if (s.progress != null) {
