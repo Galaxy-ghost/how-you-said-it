@@ -43,14 +43,12 @@ Pass `{ size, people }` in the video options. Custom sizes outside the offered l
 
 MP4 contains upright H.264 without rotation metadata. Opening also tests the audio path with actual input. AAC packets are copied. Other audio is encoded to 48 kHz mono or stereo AAC using WebCodecs when available. If needed the engine loads [@mediabunny/aac-encoder](https://github.com/Vanilagy/mediabunny/tree/main/packages/aac-encoder) (MPL-2.0, bundled FFmpeg LGPL-2.1-or-later). The build generates `licenses.txt` with the source URLs, full license texts, and FFmpeg rebuild and replacement instructions. Distribute this file alongside `index.html`. When upgrading ONNX Runtime or vad-web, copy the matching upstream notices into `public/licenses/` because their npm packages omit them. Allow blob workers and WebAssembly in the page's content security policy. The encoder targets 0.15 bits per output pixel per frame, bounded to 0.5–50 Mbit/s. Opening checks WebGL texture and renderbuffer limits when available. It cannot predict available graphics memory at save time, damage later in a file, loss of the encoder, or lack of storage.
 
-## Local verification
+## Working on it
 
-Run `npm run check`, `npm run build` and `npm test`. Tests use Chromium at `/usr/bin/chromium`, ffmpeg, ffprobe, the scene in `.audit/design/shared` and the pinned models in `.audit/engine/models`. Keep both ONNX variants under `.audit/engine/models/clickup/pp-humansegv2-lite-onnx/`. Set `MODEL_PATH` to override the test server URL prefix. For local development, `VITE_MODEL_PATH=/.audit/engine/models/ npm run dev` serves the same weights. The normal build downloads the pinned revisions from Hugging Face and uses the browser cache.
+Run `npm run check` and `npm run build`. The build downloads the pinned model revisions from Hugging Face when the page first needs them, and the browser caches them. To serve the same weights from your own copy, keep the Hugging Face folder names and set `VITE_MODEL_PATH` to the URL prefix, for example `VITE_MODEL_PATH=/models/ npm run dev`.
 
 ## Static site
 
 Run `npm run build` and publish the contents of `dist/` under `/how-you-said-it/`. Put the social preview image in `public/docs/how-you-said-it.png` before the build. The published URL ends in `/how-you-said-it/docs/how-you-said-it.png`.
 
 The demo pairs the public-domain clip from *Night of the Living Dead* (1968) with a corrected, measured transcript and masks for the 720p encode. Opening the page needs no model. The first transcription and person detection fetch their pinned models.
-
-Run `APP_SHOTS=1 node --test test/app.test.mjs` for desktop and touch screenshots in `.audit/app/`. The test uses a headless Chromium build with Vulkan, a fake microphone fed by the clip, and a fake camera.
