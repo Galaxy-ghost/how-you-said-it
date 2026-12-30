@@ -129,6 +129,54 @@ test("a bad drop leaves listening live and stopping releases the whole picture",
     if (!words.length) assert.ok(await page.locator('[data-id="subtitles"]').isDisabled());
   }, graphics));
 
+test("short and silent holds leave the edited film in place", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "quiet-mic-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const wav = join(dir, "silence.wav");
+  execFileSync("ffmpeg", [
+    "-loglevel",
+    "error",
+    "-f",
+    "lavfi",
+    "-i",
+    "anullsrc=r=48000:cl=mono",
+    "-t",
+    "3",
+    wav,
+  ]);
+  await browser(
+    async (page) => {
+      await page.locator("[data-demo]").click();
+      const square = page.locator('[data-id="shape-square"]:not([inert])');
+      await square.click();
+      for (const [duration, message] of [
+        [0, "Too short"],
+        [1200, "Nobody spoke"],
+      ]) {
+        await page.evaluate(() => document.activeElement.blur());
+        await page.keyboard.down("Space");
+        await page.getByText("Let go when you are done").waitFor();
+        if (duration) await page.waitForTimeout(duration);
+        await page.keyboard.up("Space");
+        await page.waitForFunction(
+          (text) => document.querySelector("#aloud").textContent.includes(text),
+          message,
+          { timeout: 5000 },
+        );
+        await page.getByRole("button", { name: "Back to the film" }).click();
+        assert.equal(await square.getAttribute("aria-pressed"), "true");
+        assert.ok(await page.locator("#undo").isVisible());
+      }
+    },
+    [
+      ...graphics,
+      "--use-fake-device-for-media-stream",
+      "--use-fake-ui-for-media-stream",
+      `--use-file-for-fake-audio-capture=${wav}`,
+    ],
+  );
+});
+
 async function walk(page, phone, dir, url) {
   const errors = [],
     requests = [];
