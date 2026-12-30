@@ -1,7 +1,7 @@
 import { applyCorrections, listCorrections } from "../engine/corrections.ts";
 import { listen } from "../engine/listen.ts";
 import { findPeople } from "../engine/people.ts";
-import { openSource, shapes } from "../engine/source.ts";
+import { openSource, type Source, shapes } from "../engine/source.ts";
 import { measure, SAMPLE_RATE } from "../engine/voice.ts";
 import type { Take, Word } from "../score.ts";
 import { loadLetters } from "../type/fonts.ts";
@@ -42,6 +42,11 @@ export function stop() {
       : "Stopped. The words so far are here.",
   );
 }
+// A voice without a film has no shape of its own, so it takes the shape of the screen.
+function firstShape(source: Source) {
+  const name = app.phone ? "tall" : source.hasVideo ? "film" : "wide";
+  return shapes(source).find((s) => s.name === name) ?? shapes(source)[0];
+}
 export async function openFile(file: File, recording: boolean) {
   if (!file || app.ui === "saving" || app.talk) return;
   const signal = begin();
@@ -59,9 +64,7 @@ export async function openFile(file: File, recording: boolean) {
     return;
   }
   demoDownload.abort();
-  const options = shapes(source);
-  const shape = (app.phone ? options.find((s) => s.name === "tall") : null) ??
-    options[0] ?? { name: "film", width: source.width, height: source.height };
+  const shape = firstShape(source) ?? { name: "film", width: source.width, height: source.height };
   Object.assign(app, {
     wait: null,
     fix: null,
@@ -280,9 +283,7 @@ async function loadDemo() {
   const source = await openSource(file);
   if (signal.aborted) return;
   app.source = source;
-  const sizes = shapes(source);
-  app.shape =
-    (app.phone ? sizes.find((s) => s.name === "tall") : undefined) ?? sizes[0] ?? app.shape;
+  app.shape = firstShape(source) ?? app.shape;
   if (app.ui === "ready") fit();
 }
 export async function editDemo() {
