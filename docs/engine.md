@@ -6,7 +6,7 @@ Use a secure origin or localhost. Times are seconds from the start of the file. 
 
 1. Call `await openSource(file)`. Show `reason` if present. Check `hasAudio` before offering transcription or extraction. A silent video can still be saved. Width and height describe the upright picture.
 2. Call `await readSamples(source, signal?)` for mono 16 kHz audio.
-3. Call `await listen(samples, { harder, language, signal, onProgress })` for the final `Take`. All options are optional. Download events contain `loaded` and `total` in bytes. Listen events contain `seconds` and the new raw `words` only. The final take includes saved corrections. Omit `language` to infer it from the first speech segment or pass a Whisper language code.
+3. Call `await listen(samples, { harder, language, signal, onProgress })` for the final `Take`. All options are optional. Download events contain `loaded` and `total` in bytes. Listen events contain `seconds` and the new raw `words`. They also include the detected or selected `language` when available. The final take includes saved corrections. Pass a snapshot in the optional `corrections` field when edits may happen during a listen. Omit `language` to infer it from the first speech segment or pass a Whisper language code.
 4. Call `measure(samples, heard)` for an existing transcript. Each heard word supplies `text`, `start` and `end`.
 
 `await startMic({ camera, signal, onLevel })` returns a preview `stream`, `cancel()` and `stop()`. The level callback receives linear RMS and pitch in Hz, or null for unvoiced sound. Pass the file from `await stop()` to `openSource`.
@@ -15,7 +15,7 @@ Use a secure origin or localhost. Times are seconds from the start of the file. 
 
 Start `listen` and `findPeople(source, { signal, onProgress, onPeople })` together after reading the samples. Detection waits until active speech workers deliver their first words or finish. For silent films start detection directly. It runs in a separate worker with WebGPU or WASM. `onPeople` receives the live object once, on the first frame. `onProgress` reports a fraction. The promise resolves to that same object. Cancellation rejects with the signal reason. A missing model or unsupported runtime leaves unread frames empty and does not prevent export.
 
-Read `people.frames` and `people.cover` again as the worker progresses. Each upright frame has a row-major grid of `cols × rows` values from 0 to 255, smoothed over about 90 ms within a shot. `cuts` holds zero-based shot starts. `fps` is nominal. Use `people.cutout(t)` for the actual presentation time, including on variable-rate film. It returns null for unread frames and frames with no confident person. Stretch the single-channel `alpha` mask from its own dimensions to the original upright frame before applying the painter's crop. Edges are at model resolution. Small, obscured or blurred figures can disappear.
+Read `people.frames` and `people.cover` again as the worker progresses. Each upright frame has a row-major grid of `cols × rows` values from 0 to 255, smoothed over about 90 ms within a shot. `cuts` holds zero-based shot starts. `fps` is nominal. Use `people.frameAt(t)` to index the coverage grid and `people.timeAt(frame)` to recover the presentation time. The frame index is −1 before the first frame. Use `people.cutout(t)` for the actual presentation time, including on variable-rate film. It returns null for unread frames and frames with no confident person. Stretch the single-channel `alpha` mask from its own dimensions to the original upright frame before applying the painter's crop. Edges are at model resolution. Small, obscured or blurred figures can disappear.
 
 `packPeople(people)` makes a binary Blob from the detected film. `await unpackPeople(blob)` restores its timestamps, run-length encoded masks and coverage without loading a model. Keep it with that exact film.
 
@@ -23,7 +23,7 @@ The worker downloads one 12.21 MB [ONNX conversion](https://huggingface.co/click
 
 ## Editing
 
-`correct(take, wordId, newText)` returns a new `take`, `changedIds`, `similarIds` and an optional `correction`. Call `rememberCorrection(correction)` when the correction is present. Call `listCorrections()` to read learned pairs and `forgetCorrection(heard)` to remove one. Use `applyCorrections(take, rules)` for a transcript supplied by the page.
+`correct(take, wordId, newText)` returns a new `take`, `changedIds`, `similarIds` and an optional `correction`. Pass `true` as the fourth argument to change only this occurrence without learning a rule. Call `rememberCorrection(correction)` when the correction is present. Call `listCorrections()` to read learned pairs and `forgetCorrection(heard)` to remove one. Use `applyCorrections(take, rules)` for a transcript supplied by the page.
 
 Matching ignores letter case and punctuation at the edges. English words up to three letters and the common words listed in `corrections.ts`, including "there", change only at the selected position. Other exact matches change together. Similar sounds are suggestions only.
 
@@ -42,3 +42,11 @@ MP4 contains upright H.264 without rotation metadata. Opening also tests the aud
 ## Local verification
 
 Run `npm run check`, `npm run build` and `npm test`. Tests use Chromium at `/usr/bin/chromium`, ffmpeg, ffprobe, the scene in `.audit/design/shared` and the pinned models in `.audit/engine/models`. Keep both ONNX variants under `.audit/engine/models/clickup/pp-humansegv2-lite-onnx/`. Set `MODEL_PATH` to override the test server URL prefix. For local development, `VITE_MODEL_PATH=/.audit/engine/models/ npm run dev` serves the same weights. The normal build downloads the pinned revisions from Hugging Face and uses the browser cache.
+
+## Static site
+
+Run `npm run build` and publish the contents of `dist/` under `/how-you-said-it/`. Put the social preview image in `public/docs/how-you-said-it.png` before the build. The published URL ends in `/how-you-said-it/docs/how-you-said-it.png`.
+
+The demo pairs the public-domain clip from *Night of the Living Dead* (1968) with a corrected, measured transcript and masks for the 720p encode. Opening the page needs no model. The first transcription and person detection fetch their pinned models.
+
+Run `APP_SHOTS=1 node --test test/app.test.mjs` for desktop and touch screenshots in `.audit/app/`. The test uses a headless Chromium build with Vulkan, a fake microphone fed by the clip, and a fake camera.
