@@ -12,10 +12,21 @@ import { loadLetters } from "./type/fonts.ts";
 import { picture } from "./type/picture.ts";
 import "./page/label.ts";
 
-function unavailable(message: string, action: string) {
+// Nothing on this page needs the painter, so it can still speak in the letters of the film.
+function unavailable(rows: [text: string, force: number][], action: string) {
   const main = $("app");
   main.className = "here unavailable";
-  main.replaceChildren(el("h1", { textContent: message }), el("p", { textContent: action }));
+  const lines = rows.map(([text, force]) => {
+    const word = el("land-word");
+    word.style.flexGrow = String(0.16 + 1.1 * force ** 1.4);
+    word.set({ text, weight: 0.06 + 0.9 * force });
+    return word;
+  });
+  main.replaceChildren(
+    el("h1", { textContent: `${rows.map(([text]) => text).join(" ")}.` }),
+    el("div", { className: "rows", ariaHidden: "true" }, ...lines),
+    el("p", { textContent: action }),
+  );
 }
 async function run() {
   const initial = rooms({
@@ -47,7 +58,11 @@ async function run() {
     );
   } catch {
     unavailable(
-      "This browser cannot draw the words.",
+      [
+        ["This browser", 0.35],
+        ["cannot draw", 0.9],
+        ["the words", 0.6],
+      ],
       "Turn on graphics acceleration and reload, or open this page in a browser with WebGL2.",
     );
     return;
@@ -84,5 +99,11 @@ async function run() {
 }
 run().catch((error) => {
   console.error(error);
-  unavailable("Could not load the letters.", "Check your connection and reload the page.");
+  unavailable(
+    [
+      ["Could not load", 0.45],
+      ["the letters", 0.9],
+    ],
+    "Check your connection and reload the page.",
+  );
 });

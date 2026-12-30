@@ -140,6 +140,7 @@ land-word[plain] > span {
   color: inherit;
   font-size: 20px;
   font-weight: 700;
+  text-transform: uppercase;
   overflow: visible;
   white-space: nowrap;
 }
@@ -670,21 +671,21 @@ select.slab {
   -webkit-user-select: none;
 }
 .unavailable {
-  display: grid;
-  align-content: center;
-  padding: 5vw;
-  gap: 1rem;
+  display: flex;
+  flex-direction: column;
 }
-.here.unavailable h1 {
-  position: static;
-  clip-path: none;
-  width: auto;
-  height: auto;
-  font-weight: 900;
-  font-size: 12vmin;
-  line-height: 0.92;
-  text-transform: uppercase;
+.unavailable .rows {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 10px 14px 0;
+  color: var(--hot);
 }
 .unavailable p {
-  font-size: clamp(16px, 2vw, 28px);
+  padding: 16px 16px 22px;
+  font-size: clamp(16px, 1.7vw, 24px);
+  line-height: 1.3;
+  text-wrap: pretty;
 }

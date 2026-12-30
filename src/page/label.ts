@@ -1,6 +1,6 @@
 // <land-word>: words that fill whatever land they are given, set with the same letters as the film.
 
-import { letters as face } from "../type/fonts.ts";
+import { letters as face, hasLetters, loadLetters } from "../type/fonts.ts";
 import { traceLetter } from "../type/glyphs.ts";
 import type { Cell } from "../type/land.ts";
 import { setRow } from "../type/land.ts";
@@ -32,6 +32,7 @@ class LandWord extends HTMLElement {
   #heat = 0;
   #goal = 0;
   #running = false;
+  #asked = "";
 
   connectedCallback() {
     if (this.#canvas.parentNode) return;
@@ -75,13 +76,28 @@ class LandWord extends HTMLElement {
     if (this.#running) requestAnimationFrame(() => this.#step());
   }
 
-  // Scripts this font does not have are set by the browser, and pulled to fill their land as far as they stay themselves.
+  // The browser sets scripts this font does not have. It also sets a word until the letters for it have arrived.
+  #plain() {
+    const text = (this.#text.textContent ?? "").toUpperCase();
+    if (inBrowserFont.test(text)) return true;
+    if (hasLetters(text)) return false;
+    if (this.#asked !== text) {
+      this.#asked = text;
+      loadLetters(text).then(
+        () => this.draw(),
+        () => {},
+      );
+    }
+    return true;
+  }
+
+  // Plain words are pulled to fill their land as far as they stay themselves.
   #stretch(W: number, H: number, weight: number) {
     if (!ruler) return;
-    const { style } = this.#text,
+    const { style, textContent } = this.#text,
       size = H * 0.7;
     ruler.font = `${weight > 0.6 ? 800 : 400} ${size}px Anybody, system-ui`;
-    const wide = Math.max(1, ruler.measureText(this.#text.textContent ?? "").width),
+    const wide = Math.max(1, ruler.measureText((textContent ?? "").toUpperCase()).width),
       across = Math.min(1.6, W / wide),
       down = Math.min(1, across * 1.8);
     style.cssText = `font: ${ruler.font}; line-height: ${H}px; right: auto; transform-origin: 0 50%; transform: scale(${across}, ${down})`;
@@ -89,7 +105,7 @@ class LandWord extends HTMLElement {
 
   draw() {
     const { text, weight, progress, voice, rows } = this.#spec;
-    const plain = inBrowserFont.test(text);
+    const plain = this.#plain();
     this.toggleAttribute("plain", plain);
 
     const W = this.clientWidth,
