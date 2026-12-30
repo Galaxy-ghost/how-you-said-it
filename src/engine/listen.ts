@@ -3,7 +3,7 @@ import { applyCorrections, listCorrections } from "./corrections.ts";
 
 export type Progress =
   | { stage: "download"; loaded: number; total: number }
-  | { stage: "listen"; seconds: number; words: HeardWord[] };
+  | { stage: "listen"; seconds: number; words: HeardWord[]; language?: string };
 
 export type ListenOptions = {
   harder?: boolean;

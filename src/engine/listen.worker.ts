@@ -98,10 +98,10 @@ async function run({ samples, language, harder }: Request) {
       const batch = align(result.chunks ?? [], part, spans);
       if (language === "en" || language === "english") refineEndings(batch, samples);
       words.push(...batch);
-      send({ stage: "listen", seconds: part.end, words: batch });
+      send({ stage: "listen", language, seconds: part.end, words: batch });
     }
   }
-  send({ stage: "listen", seconds: samples.length / SAMPLE_RATE, words: [] });
+  send({ stage: "listen", language, seconds: samples.length / SAMPLE_RATE, words: [] });
   send({ stage: "done", take: measure(samples, words) });
 }
 self.onmessage = ({ data }: MessageEvent<Request>) => {

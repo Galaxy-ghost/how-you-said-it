@@ -114,7 +114,7 @@ function replace(take: Take, rule: Correction, only: number | undefined) {
   return { take: { ...take, words }, changedIds };
 }
 
-export function correct(take: Take, wordId: number, newText: string) {
+export function correct(take: Take, wordId: number, newText: string, only = false) {
   const index = take.words.findIndex((w) => w.id === wordId);
   const current = take.words[index],
     next = take.words[index + 1];
@@ -130,7 +130,7 @@ export function correct(take: Take, wordId: number, newText: string) {
   ) {
     heard = key(`${current.heard} ${next.heard}`);
   }
-  const local = !heard || individual(heard);
+  const local = only || !heard || individual(heard);
   const rule = { heard, text };
   const result = replace(take, rule, local ? wordId : undefined);
   const changed = new Set(result.changedIds);
