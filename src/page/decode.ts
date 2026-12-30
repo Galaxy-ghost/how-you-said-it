@@ -12,7 +12,8 @@ export async function decode(source: Source, signal: AbortSignal) {
   try {
     worker.onmessage = ({ data }: MessageEvent<Decoded | null>) =>
       data ? resolve(data) : reject(new Error("Cannot read this sound track."));
-    worker.onerror = reject;
+    worker.onerror = () =>
+      reject(new DOMException("Could not load the audio decoder.", "NetworkError"));
     worker.postMessage(source);
     return await promise;
   } finally {

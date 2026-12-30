@@ -142,8 +142,11 @@ export async function transcribe(harder: boolean, language: string | undefined, 
         publish({ ...app.take, envelope: decoded.envelope, words: mouths });
       }
     }
-  } catch {
-    if (!signal.aborted) finish("unreadable", null);
+  } catch (error) {
+    // A worker that could not load has not tried to read the user's file.
+    if (signal.aborted) return;
+    const missing = error instanceof DOMException && error.name === "NetworkError";
+    finish(missing ? "model" : "unreadable", null);
     return;
   }
   const audio = samples;
