@@ -236,7 +236,8 @@ test("export keeps the picture timeline, orientation and original audio", async 
         };
       });
       assert.equal(result.error, "AbortError");
-      assert.deepEqual(result.files, ["test.mp4"]);
+      assert.ok(result.files.includes("test.mp4"));
+      assert.equal(result.files.length, result.source.hasAudio ? 2 : 1);
       assert.equal(result.progress.at(-1), 1);
       assert.ok(Math.abs(result.samples - result.source.duration * 16000) < 2);
       const out = `${input}.out.mp4`;

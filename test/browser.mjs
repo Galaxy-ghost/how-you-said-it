@@ -26,7 +26,8 @@ export async function browser(run, args = []) {
       ],
     });
     try {
-      const page = await browser.newPage();
+      const context = await browser.newContext();
+      const page = await context.newPage();
       page.on("console", (m) => {
         if (m.type() === "error" || process.env.DEBUG_ENGINE)
           console.log(m.type(), m.text().slice(0, 1500));

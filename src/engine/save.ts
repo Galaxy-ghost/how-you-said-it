@@ -19,6 +19,7 @@ import {
   WavOutputFormat,
 } from "mediabunny";
 import type { Painter, People, Take } from "../score.ts";
+import { clearSavedFiles, scratchFile } from "./scratch.ts";
 import {
   encodingIssue,
   evenSize,
@@ -65,15 +66,12 @@ async function writeFile(
 ) {
   const { handle, signal, onProgress } = options;
   signal?.throwIfAborted();
-  const directory = handle ? null : await navigator.storage?.getDirectory?.().catch(() => null);
-  const scratch = await directory
-    ?.getFileHandle(crypto.randomUUID(), { create: true })
-    .catch(() => null);
-  const destination = handle ?? scratch;
+  await clearSavedFiles();
+  const scratch = handle ? undefined : await scratchFile();
   let disk: FileSystemWritableFileStream | undefined;
   let output: Output | undefined;
   try {
-    disk = await destination?.createWritable();
+    disk = handle ? await handle.createWritable() : scratch?.stream;
     const stream = disk;
     // Only commit the original file after the muxer and both encoders finish.
     const target = stream
@@ -89,25 +87,21 @@ async function writeFile(
     await disk?.close();
     let file: File;
     if (handle) file = await handle.getFile();
-    else if (scratch) {
-      // Let the browser back the returned Blob independently before deleting the working file.
-      const stored = await scratch.getFile();
-      const blob = await new Response(stored.stream()).blob();
-      signal?.throwIfAborted();
-      file = new File([blob], name, { type });
-    } else if (target instanceof BufferTarget && target.buffer)
+    else if (scratch) file = new File([await scratch.handle.getFile()], name, { type });
+    else if (target instanceof BufferTarget && target.buffer)
       file = new File([target.buffer], name, { type });
     else throw new Error("The encoder produced an empty file.");
+    signal?.throwIfAborted();
     onProgress?.(1);
+    scratch?.keep();
     return file;
   } catch (error) {
-    if (output && output.state !== "finalized") await output.cancel();
+    if (output && output.state !== "finalized") await output.cancel().catch(() => {});
     await disk?.abort().catch(() => {});
+    await scratch?.remove();
     signal?.throwIfAborted();
     const detail = error instanceof Error ? error.message : String(error);
     throw new Error(`Could not save the file. ${detail}`, { cause: error });
-  } finally {
-    if (directory && scratch) await directory.removeEntry(scratch.name);
   }
 }
 
