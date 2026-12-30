@@ -67,7 +67,8 @@ class Picture implements Painter {
   }
   configure(next: Settings) {
     const old = this.settings;
-    if (next.limit !== old.limit || next.free !== old.free || next.film !== old.film) this.reset();
+    if (next.limit !== old.limit) this.first = -1;
+    if (next.free !== old.free || next.film !== old.film) this.reset();
     this.settings = next;
   }
   private reset() {
@@ -140,7 +141,9 @@ class Picture implements Painter {
     if (
       this.first === first &&
       (this.frames === frames ||
-        (heads && heads.frame(lines[first + 2]?.exit ?? Infinity) + 30 < this.frames))
+        (heads &&
+          (heads.people.frameAt(lines[first + 3]?.exit ?? Infinity) + 48 < this.frames ||
+            heads.frame(lines[first]?.start ?? 0) < 0)))
     )
       return;
     const width = landAspect(aspect, settings.limit, settings.free ? false : undefined);
@@ -169,10 +172,11 @@ class Picture implements Painter {
     this.frames = frames;
   }
   view(t: number, rows?: Overlay) {
-    this.near(t);
+    if (!rows) this.near(t);
     const { width: W, height: H } = this.canvas;
     const frame = this.frame(t, W, H);
-    frame.limit *= this.settings.reach;
+    const waiting = this.heads && this.heads.frame(t) < 0;
+    frame.limit *= waiting ? 0.42 : this.settings.reach;
     if (rows) Object.assign(frame, { cover: null, limit: rows.limit ?? 1 });
     if (rows?.whole)
       Object.assign(frame, {

@@ -111,10 +111,14 @@ export class Heads {
     readonly crop: (t: number) => Box,
   ) {}
   frame(t: number) {
-    return this.people.frameAt(t);
+    const i = this.people.frameAt(t);
+    return i === this.people.frames - 1 && t > this.people.timeAt(i) + 1.5 / this.people.fps
+      ? -1
+      : i;
   }
   shotEnd(t: number) {
-    const next = this.people.cuts.find((c) => c > this.frame(t));
+    const frame = this.people.frameAt(t);
+    const next = this.people.cuts.find((c) => c > frame);
     return next === undefined ? Infinity : this.people.timeAt(next);
   }
   private bounds(f: number) {

@@ -1,4 +1,5 @@
 import type { Word } from "../score.ts";
+import { joined as JOINED, pieces } from "./fonts.ts";
 export type Ink = number[];
 export type Part = { word: Word; index: number; letters: ReturnType<typeof letters> };
 export type Placed = Part & { quiet: number; ink: Ink };
@@ -33,8 +34,6 @@ const NARROW: Record<string, number> = {
 };
 const NORMAL_HOLD = 0.075;
 const LONGEST_LINE = 9; // words. More than this is cut at the best pause
-
-import { joined as JOINED, pieces } from "./fonts.ts";
 
 const clamp = (x: number, a = 0, b = 1) => Math.min(b, Math.max(a, x));
 export const spelled = (text: string) => text.toUpperCase().replace(SILENT, "");
