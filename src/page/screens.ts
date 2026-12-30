@@ -498,14 +498,14 @@ export const SCREENS: Record<State["ui"], (a: Context) => Screen> = {
       text: "Check your connection or allow the model download, then try again. Your film stays here.",
     },
   }),
-  memory: (a) => ({
+  saveError: (a) => ({
     say: "",
-    make: [[back(a)], [slab("retry-save", "Try again", { tone: "hot", act: a.do.retrySave })]],
-    lands: [1, 1],
+    make: [[slab("retry-save", "Try again", { tone: "hot", act: a.do.retrySave })], [back(a)]],
+    lands: [2, 1],
     told: {
       cover: true,
       rows: [["Could not save", 0.75]],
-      text: "There may not be enough memory or space. Close other tabs, free up space or choose a smaller shape.",
+      text: a.said ?? "Try again. Your film is still here.",
     },
   }),
   long: (a) => ({

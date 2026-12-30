@@ -47,7 +47,7 @@ export type UI =
   | "mute"
   | "unsaveable"
   | "model"
-  | "memory"
+  | "saveError"
   | "long";
 export type Level = { t: number; v: number; hz: number | null };
 export type Talk = {

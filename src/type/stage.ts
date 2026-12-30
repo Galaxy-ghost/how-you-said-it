@@ -273,7 +273,7 @@ export class Stage {
     gl.bindVertexArray(this.empty);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.bindVertexArray(null);
-    if (gl.isContextLost()) throw new Error("The graphics device ran out of memory.");
+    if (gl.isContextLost()) throw new Error("WebGL context lost.");
   }
   destroy() {
     this.gl.getExtension("WEBGL_lose_context")?.loseContext();

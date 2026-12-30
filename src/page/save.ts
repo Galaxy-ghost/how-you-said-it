@@ -86,6 +86,30 @@ async function write(kind: Output, signal: AbortSignal, onProgress: (p: number) 
     painter.destroy();
   }
 }
+function saveIssue(error: unknown): string | null {
+  if (!(error instanceof Error)) return null;
+  const specific = saveIssue(error.cause);
+  if (specific) return specific;
+  const { name, message } = error;
+  if (name === "QuotaExceededError" || /quota|disk full|out of space/i.test(message))
+    return "There is not enough space. Free some space and try again.";
+  if (/context lost/i.test(message))
+    return "The browser lost the picture. Close other tabs and try again.";
+  if (/^Could not draw [0-9]+ × [0-9]+\./.test(message)) return message;
+  if (/graphics memory/i.test(message))
+    return "There is not enough memory to draw the picture. Close other tabs or choose a smaller shape.";
+  if (/graphics|could not draw/i.test(message))
+    return "This browser cannot draw a picture that large. Choose a smaller shape or close other tabs.";
+  if (/WebGL/i.test(message))
+    return "The browser could not draw the picture. Close other tabs and try again.";
+  if (/sound track|AudioEncoder|AAC/i.test(message))
+    return "This browser cannot save the sound. Try another browser.";
+  if (/encod|H\.264/i.test(message))
+    return "This browser cannot make the video. Try a smaller shape or another browser.";
+  if (/memory|allocation/i.test(message))
+    return "There is not enough memory. Close other tabs and try again.";
+  return null;
+}
 export async function save(kind: Output) {
   if (app.wait) return;
   if (!app.film.source || (kind === "saved" && !app.film.source.canEncode)) {
@@ -132,9 +156,9 @@ export async function save(kind: Output) {
     if (kind === "saved") app.film.dirty = false;
     show(kind);
   } catch (error) {
-    if (!signal.aborted) {
-      console.error(error);
-      show("memory");
-    }
+    if (signal.aborted) return;
+    const issue = saveIssue(error);
+    if (!issue) console.error(error);
+    show("saveError", issue);
   }
 }

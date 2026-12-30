@@ -163,7 +163,7 @@ test("short and silent holds leave the edited film in place", async (t) => {
           message,
           { timeout: 5000 },
         );
-        await page.getByRole("button", { name: "Back to the film" }).click();
+        await page.locator('[data-id="back"]:not([inert])').click();
         assert.equal(await square.getAttribute("aria-pressed"), "true");
         assert.ok(await page.locator("#undo").isVisible());
       }
@@ -198,7 +198,7 @@ test("saving explains a full disk and a missing video encoder", () =>
     const download = page.waitForEvent("download");
     await page.getByRole("button", { name: "Try again" }).click();
     await download;
-    await page.getByRole("button", { name: "Back to the film" }).click();
+    await page.locator('[data-id="back"]:not([inert])').click();
     await page.evaluate(() => delete window.VideoEncoder);
     await save("video", /cannot make the video/);
   }, graphics));
