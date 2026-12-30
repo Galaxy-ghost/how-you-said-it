@@ -207,6 +207,10 @@ test("export keeps the picture timeline, orientation and original audio", async 
           size,
           people,
         };
+        // Finish reading the extracted sound before the video save retires its file.
+        const sound = source.hasAudio
+          ? new Uint8Array(await (await saveSound(source)).arrayBuffer()).toBase64()
+          : null;
         const error = await saveVideo(source, take, painter, {
           ...options,
           signal: cancel.signal,
@@ -221,8 +225,6 @@ test("export keeps the picture timeline, orientation and original audio", async 
         link.href = URL.createObjectURL(video);
         link.download = "result.mp4";
         link.click();
-        const sound = source.hasAudio ? await saveSound(source) : null;
-        const encode = async (file) => new Uint8Array(await file.arrayBuffer()).toBase64();
         return {
           source,
           details,
@@ -231,13 +233,12 @@ test("export keeps the picture timeline, orientation and original audio", async 
           progress,
           samples: samples.length,
           files: await Array.fromAsync((await navigator.storage.getDirectory()).keys()),
-
-          sound: sound && (await encode(sound)),
+          sound,
         };
       });
       assert.equal(result.error, "AbortError");
       assert.ok(result.files.includes("test.mp4"));
-      assert.equal(result.files.length, result.source.hasAudio ? 2 : 1);
+      assert.equal(result.files.length, input === scene ? 2 : 1);
       assert.equal(result.progress.at(-1), 1);
       assert.ok(Math.abs(result.samples - result.source.duration * 16000) < 2);
       const out = `${input}.out.mp4`;
