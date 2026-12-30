@@ -91,6 +91,7 @@ test("speech samples and exported MP4 keep the same clock", (t) =>
               original: await onset(window.source),
               saved: await onset(await openSource(saved)),
               picture: await (await input.getPrimaryVideoTrack()).getFirstTimestamp(),
+              videoEnd: window.source.videoEnd,
             };
           } finally {
             input.dispose();
@@ -100,7 +101,8 @@ test("speech samples and exported MP4 keep the same clock", (t) =>
         assert.ok(
           Math.abs(times.original - start) < 0.03 &&
             Math.abs(times.saved - start) < 0.03 &&
-            Math.abs(times.picture - (0.7 - start)) < 0.001,
+            Math.abs(times.picture - (0.7 - start)) < 0.001 &&
+            Math.abs(times.videoEnd - times.picture - 1) < 0.001,
           JSON.stringify(times),
         );
       });
