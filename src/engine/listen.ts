@@ -1,4 +1,5 @@
 import type { HeardWord, Take } from "../score.ts";
+import { applyCorrections, listCorrections } from "./corrections.ts";
 
 export type Progress =
   | { stage: "download"; loaded: number; total: number }
@@ -29,7 +30,7 @@ export async function listen(samples: Float32Array, options: ListenOptions = {})
     };
     worker.onerror = (e) => reject(new Error(e.message || "The speech worker could not start."));
     worker.postMessage({ samples, harder, language } satisfies Request);
-    return await promise;
+    return applyCorrections(await promise, listCorrections());
   } finally {
     signal?.removeEventListener("abort", abort);
     worker.terminate();

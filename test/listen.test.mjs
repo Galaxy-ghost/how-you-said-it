@@ -21,6 +21,8 @@ test("Whisper hears the scene once, skips silence and releases on cancel", { tim
       controller.abort();
       const parts = [];
       let bytes = 0;
+      const { rememberCorrection } = await import("/src/engine/corrections.ts");
+      rememberCorrection({ heard: "barbara", text: "Barbra" });
       const take = await listen(samples, {
         onProgress: (event) => {
           if (event.stage === "listen") parts.push(event);
@@ -42,11 +44,11 @@ test("Whisper hears the scene once, skips silence and releases on cancel", { tim
     assert.equal(result.parts.at(-1).seconds, result.duration);
     assert.deepEqual(
       result.parts.flatMap((p) => p.words.map((w) => w.text)),
-      result.words.map((w) => w.text),
+      result.words.map((w) => w.heard),
     );
     const words = result.words;
     console.log(words.map((w) => w.text).join(" "));
-    assert.equal(words.filter((w) => /Barbara/i.test(w.text)).length, 2);
+    assert.equal(words.filter((w) => /Barbra/i.test(w.text)).length, 2);
     assert.equal(words.filter((w) => /Johnny/i.test(w.text)).length, 1);
     assert.ok(words.length > 42 && words.length < 60);
     assert.ok(
