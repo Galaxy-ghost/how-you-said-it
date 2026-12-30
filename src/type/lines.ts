@@ -112,7 +112,7 @@ export function phrases(words: Word[]) {
         leftward: set.some((w) => leftward(w.word.text)),
       };
     });
-  for (const line of lines) inks(line);
+  inks(lines);
   return lines;
 }
 
@@ -137,7 +137,7 @@ function sentences(words: Word[]) {
     const set = letters(word),
       last = set.at(-1);
     out[out.length - 1].push({
-      ink: PAPER,
+      ink: word.id < 0 ? PAPER : INKS[2],
       word,
       index,
       letters: set,
@@ -177,17 +177,25 @@ export function pitchOf(word: Word) {
   return heard.length ? heard[heard.length >> 1] : null;
 }
 
-function inks(line: Line) {
-  const heard = line.words.map((w) => pitchOf(w.word)).filter((p) => p != null);
-  const middle = heard.length ? heard.reduce((a, p) => a + p, 0) / heard.length : 0;
-  for (const w of line.words) {
-    const pitch = middle * 0.6 + (pitchOf(w.word) ?? middle) * 0.4;
-    w.ink =
-      w.word.id < 0
-        ? PAPER
-        : INKS[pitch < -4.5 ? 0 : pitch < -1.2 ? 1 : pitch < 3 ? 2 : pitch < 7 ? 3 : 4];
+// Most of the colour belongs to the line, so a sentence holds together. The rest belongs to the word.
+// An even voice is spread out, so that small turns still show. A wide one is left as it is.
+function inks(lines: Line[]) {
+  const words: { word: Placed; note: number }[] = [];
+  for (const line of lines) {
+    const heard = line.words.map((w) => pitchOf(w.word)).filter((p) => p != null);
+    if (!heard.length) continue;
+    const middle = heard.reduce((a, p) => a + p, 0) / heard.length;
+    for (const word of line.words.filter((w) => w.word.id >= 0))
+      words.push({ word, note: middle * 0.6 + (pitchOf(word.word) ?? middle) * 0.4 });
   }
+  if (!words.length) return;
+  const sorted = words.map((w) => w.note).sort((a, b) => a - b),
+    center = sorted[sorted.length >> 1];
+  const spread = Math.sqrt(words.reduce((a, w) => a + (w.note - center) ** 2, 0) / words.length);
+  const wider = clamp(4.5 / Math.max(spread, 0.1), 1, 2);
+  for (const { word, note } of words) word.ink = INKS[inkOf((note - center) * wider)];
 }
+const inkOf = (note: number) => [-4.5, -1.2, 3, 7].filter((edge) => note >= edge).length;
 
 // The land may turn out narrow beside a body, as wide as the frame, or low under a chin and above a head.
 function ways(words: Placed[], aspect: number) {
