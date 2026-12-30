@@ -10,14 +10,30 @@ env.wasm.numThreads = 1;
 const model = "clickup/pp-humansegv2-lite-onnx";
 const revision = "038128d0f16f3fc21bd775409e817b5e90786d15";
 
-async function segmenter(width: number) {
-  const root = import.meta.env.VITE_MODEL_PATH
-    ? `${import.meta.env.VITE_MODEL_PATH}${model}/`
-    : `https://huggingface.co/${model}/resolve/${revision}/`;
-  const file = width === 320 ? "model-320x192.onnx" : "model.onnx";
-  const response = await fetch(root + file, { cache: "force-cache" });
+async function modelBytes(file: string) {
+  const pinned = `https://huggingface.co/${model}/resolve/${revision}/`;
+  const key = pinned + file;
+  const cache = await self.caches?.open("how-you-said-it-people").catch(() => undefined);
+  const saved = await cache?.match(key).catch(() => undefined);
+  const local = import.meta.env.VITE_MODEL_PATH;
+  const response = saved ?? (await fetch(local ? `${local}${model}/${file}` : key));
   if (!response.ok) throw new Error("Could not load the people model.");
-  const bytes = await response.arrayBuffer();
+  if (cache) {
+    try {
+      // The download redirects to a temporary signed URL. Keep both shapes under the pinned revision.
+      if (!saved) await cache.put(key, response.clone());
+      for (const request of await cache.keys()) {
+        if (!request.url.startsWith(pinned)) await cache.delete(request);
+      }
+    } catch {
+      // Private browsing or a full cache should not stop detection.
+    }
+  }
+  return response.arrayBuffer();
+}
+
+async function segmenter(width: number) {
+  const bytes = await modelBytes(width === 320 ? "model-320x192.onnx" : "model.onnx");
   if (navigator.gpu) {
     try {
       return await InferenceSession.create(bytes, { executionProviders: ["webgpu"] });

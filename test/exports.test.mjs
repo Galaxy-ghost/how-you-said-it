@@ -285,6 +285,11 @@ test("a second film uses the pinned people model with its network disconnected",
       });
     };
     assert.ok(await find(portrait("one.mp4", "0.12")));
+    await page.evaluate(async () => {
+      const cache = await caches.open("how-you-said-it-people");
+      const [key] = await cache.keys();
+      await cache.put(key.url.replace(/resolve\/[^/]+/, "resolve/old"), await cache.match(key));
+    });
     await page.context().route("**/*.onnx", (route) => route.abort("internetdisconnected"));
     assert.ok(await find(portrait("two.mp4", "0.2")));
     const urls = await page.evaluate(async () => {
@@ -293,6 +298,7 @@ test("a second film uses the pinned people model with its network disconnected",
         .flat()
         .map((k) => k.url);
     });
+    assert.ok(!urls.some((url) => url.includes("/resolve/old/")));
     assert.ok(
       urls.some((url) => /pp-humansegv2-lite-onnx\/resolve\/[a-f0-9]{40}\/model.onnx$/.test(url)),
     );
