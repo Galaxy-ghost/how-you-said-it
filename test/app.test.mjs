@@ -116,7 +116,7 @@ test("a bad drop leaves listening live and stopping releases the whole picture",
       .waitFor({ timeout: 5000 });
     assert.equal(await stop.isVisible(), true);
     await stop.click();
-    await page.locator('[data-id="video"]').waitFor();
+    await stop.waitFor({ state: "detached" });
     const { reach, words } = await page.evaluate(async () => {
       const { app } = await import("/src/page/state.ts");
       return {

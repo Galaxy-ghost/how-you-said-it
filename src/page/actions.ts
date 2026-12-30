@@ -1,4 +1,5 @@
 import { forgetCorrection, listCorrections } from "../engine/corrections.ts";
+import { shapes } from "../engine/source.ts";
 import { closeFix, fix, spell } from "./fix.ts";
 import { fit, render, show } from "./layout.ts";
 import { editDemo, retryListen, stop, transcribe } from "./open.ts";
@@ -49,8 +50,9 @@ export const actions = {
     fit();
   },
   shape(id: string) {
-    const shape = app.film.source?.sizes.find((s) => s.name === id);
-    if (!shape || shape === app.film.shape) return;
+    if (!app.film.source) return;
+    const shape = shapes(app.film.source).find((s) => s.name === id);
+    if (!shape || shape.name === app.film.shape.name) return;
     const before = app.film.shape;
     app.film.undo.push(() => {
       app.film.shape = before;

@@ -37,11 +37,13 @@
 
 ## 它会下载什么
 
-第一次打开视频时，要下载 90 MB 的听写模型和 12 MB 的找人模型。两个都来自 Hugging Face，下载后留在浏览器里。遇到噪音、音乐或口音，可以用"Listen harder"，它用一个 215 MB 的大模型。任何请求里都没有你的视频。
+第一次打开视频时，要下载 90 MB 的听写模型、12 MB 的找人模型，还有约 10 MB 运行它们的代码。竖屏视频要另外下载一个 12 MB 的模型。模型来自 Hugging Face，下载后留在浏览器里。你的网络如果打不开 Hugging Face，就无法听写。遇到噪音、音乐或口音，可以用"Listen harder"，它用一个 215 MB 的大模型。任何请求里都没有你的视频。
 
 ## 哪些地方还不行
 
 - 会听错词，多半是名字，还有盖在音乐上的话。名字改一次，以后都对。
+- 四个字母以内的名字（中文是四个字以内），如果出现三次或更多，只改你点的那一处。
+- 几乎所有测试用的都是同一部没有音乐的黑白片。手机拍的视频、快速剪辑和长片，可能会有我们没见过的问题。
 - 人太小、太糊或被挡住一半时，可能找不到，字就会盖在人身上。
 - 有些镜头里，头发边缘比较毛糙。
 - 界面只有英文。Whisper 能听的语言都能出字幕，但阿拉伯文、印地文、泰文这类连写的文字还没有母语者检查过。
@@ -77,4 +79,4 @@ npm run dev
 
 ## 许可
 
-代码采用 [MIT 许可](LICENSE)。字体是 [Anybody](https://github.com/Etcetera-Type-Co/Anybody)、Roboto Flex 和 Noto，采用 SIL Open Font License。听写模型是 [Whisper](https://github.com/openai/whisper)（MIT），找人的模型是 [PP-HumanSeg](https://github.com/PaddlePaddle/PaddleSeg/tree/release/2.9/contrib/PP-HumanSeg)（Apache-2.0）。其余的许可声明在构建时写进 `licenses.txt`。首页的片段来自《活死人之夜》（1968），属于公有领域。
+代码采用 [MIT 许可](LICENSE)。字体是 [Anybody](https://github.com/Etcetera-Type-Co/Anybody)、Roboto Flex 和 Noto，采用 SIL Open Font License。听写模型是 [Whisper](https://github.com/openai/whisper)（MIT），找人的模型是 [PP-HumanSeg](https://github.com/PaddlePaddle/PaddleSeg/tree/release/2.9/contrib/PP-HumanSeg)（Apache-2.0）。写出 AAC 声音的代码包含 FFmpeg（LGPL-2.1）。其余的许可声明在构建时写进 `licenses.txt`。首页的片段来自《活死人之夜》（1968），属于公有领域。

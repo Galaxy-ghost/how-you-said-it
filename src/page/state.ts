@@ -60,6 +60,8 @@ export type Talk = {
 export type Edit = {
   start: number;
   heard: string;
+  // The hearing of the name this spelling taught the app. Forgetting the name drops the edit.
+  rule?: string;
   change: { push: number } | { text: string; all: boolean };
 };
 export type Film = {

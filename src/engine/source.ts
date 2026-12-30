@@ -75,8 +75,9 @@ function candidates(source: Source): Shape[] {
   ];
 }
 
+// Without a video encoder a picture of the words can still take any shape.
 export function shapes(source: Source): readonly Shape[] {
-  return source.sizes;
+  return source.canEncode ? source.sizes : candidates(source);
 }
 
 // The painter uploads the upright source as a texture and draws into output-sized renderbuffers.

@@ -7,12 +7,10 @@ import { loudness } from "./sounds.ts";
 import { app, begin, el, type Level, seconds } from "./state.ts";
 
 let holding: AbortSignal | null = null;
+export const canTalk = () =>
+  ["arrival", "ready", "asking", "denied", "short", "silent", "mute"].includes(app.ui);
 export async function startTalk() {
-  if (
-    holding ||
-    !["arrival", "ready", "asking", "denied", "short", "silent", "mute"].includes(app.ui)
-  )
-    return;
+  if (holding || !canTalk()) return;
   player.pause();
   const signal = begin();
   holding = signal;

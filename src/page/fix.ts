@@ -12,7 +12,7 @@ import { walk } from "./controls.ts";
 import { render, show } from "./layout.ts";
 import { resume } from "./open.ts";
 import { player } from "./player.ts";
-import { $, app, canvas, clock, type Edit, el } from "./state.ts";
+import { $, app, canvas, clock, type Edit, el, type Fix } from "./state.ts";
 
 const ending = (s: string) => s.match(/[\p{P}]+$/u)?.[0] ?? "";
 export const spelling = () => document.querySelector<HTMLInputElement>(".field:not([inert])");
@@ -30,21 +30,9 @@ export function field() {
   });
   input.oninput = () => {
     if (!app.fix) return;
-    app.fix.typed = input.value.trim();
-    void loadLetters(app.fix.typed.toUpperCase(), { language: app.film.languageCode }).catch(
-      () => {},
-    );
-    const next = matches(app.fix.index, app.fix.typed);
-    const { list, picked } = app.fix;
-    if (
-      list.length !== next.list.length ||
-      list.some((p, i) => p.index !== next.list[i].index || p.alike !== next.list[i].alike)
-    ) {
-      $("tags").replaceChildren();
-      app.fix.picked = picked.filter((i) => next.alike.includes(i));
-    }
-    Object.assign(app.fix, next);
-    spell(false);
+    const typed = input.value.trim();
+    void loadLetters(typed.toUpperCase(), { language: app.film.languageCode }).catch(() => {});
+    relist(app.fix, app.fix.index, typed, app.fix.picked);
   };
   input.onkeydown = (e) => {
     if (e.key === "Enter" && !e.isComposing) {
@@ -56,7 +44,34 @@ export function field() {
   return input;
 }
 
-function match(words: Word[], edit: Edit) {
+function relist(f: Fix, index: number, typed: string, picked: number[]) {
+  const next = matches(index, typed);
+  const same =
+    f.list.length === next.list.length &&
+    f.list.every((p, i) => p.index === next.list[i].index && p.alike === next.list[i].alike);
+  if (!same) {
+    $("tags").replaceChildren();
+    f.picked = picked.filter((i) => next.alike.includes(i));
+  }
+  Object.assign(f, next, { index, typed });
+  spell(false);
+}
+// Listening replaces the words while a spelling is open, so the spelling has to find its word again.
+export function keepFix() {
+  const f = app.fix;
+  if (!f) return;
+  const { words } = app.film.take;
+  const find = (index: number) => {
+    const word = f.list.find((p) => p.index === index)?.word;
+    const found = word && match(words, word);
+    return found ? words.indexOf(found) : -1;
+  };
+  const index = find(f.index);
+  if (index < 0) closeFix();
+  else relist(f, index, f.typed, f.picked.map(find));
+}
+
+function match(words: Word[], edit: Pick<Word, "start" | "heard">) {
   let distance = 0.75,
     found: Word | undefined;
   for (const w of words) {
@@ -160,14 +175,15 @@ export function fix(all: boolean) {
       word,
       ...(all ? f.list.filter((p) => f.picked.includes(p.index)).map((p) => p.word) : []),
     ]) {
-      const edit = {
+      const whole = all && selected === word;
+      const edit: Edit = {
         start: selected.start,
         heard: selected.heard,
-        change: { text: f.typed, all: all && selected === word },
+        change: { text: f.typed, all: whole },
       };
       const w = match(app.film.take.words, edit);
       if (!w) continue;
-      const result = correct(app.film.take, w.id, f.typed, !edit.change.all);
+      const result = correct(app.film.take, w.id, f.typed, !whole);
       app.film.take = result.take;
       app.film.edits.push(edit);
       if (result.correction) rule = result.correction;
@@ -183,6 +199,7 @@ export function fix(all: boolean) {
     if (saved)
       try {
         rememberCorrection(saved);
+        for (const edit of app.film.edits.slice(count)) edit.rule = saved.heard;
       } catch {
         app.said = "Changed here. This browser could not keep the name.";
       }

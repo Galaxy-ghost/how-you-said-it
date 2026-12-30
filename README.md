@@ -37,11 +37,13 @@ The app compares each word with the rest of your video, so a quiet speaker still
 
 ## What it downloads
 
-The first video needs a 90 MB speech model and a 12 MB model that finds people. Both come from Hugging Face and stay in your browser. "Listen harder" uses a bigger speech model of 215 MB for noise, music and accents. Your video is not part of any request.
+The first video needs a 90 MB speech model, a 12 MB model that finds people, and about 10 MB of code that runs them. A tall video needs a second 12 MB model. The models come from Hugging Face and stay in your browser. If your network blocks Hugging Face, the app cannot hear the words. "Listen harder" uses a bigger speech model of 215 MB for noise, music and accents. Your video is not part of any request.
 
 ## What it does not do well
 
 - It mishears some words, mostly names and speech over music. Fix a name once and it stays fixed.
+- A name of four letters or fewer that comes up three times or more changes only where you fix it.
+- Almost all our testing used one black and white film without music. Phone footage, fast cuts and long films may show problems we have not seen.
 - It can miss a person who is small, blurred or half hidden. The words then cover them.
 - The edge around hair is rough in some shots.
 - The page is in English. Captions work in the languages Whisper hears, but no native reader has checked the Arabic, Hindi, Thai or other joined scripts.
@@ -77,4 +79,4 @@ Before you send a pull request, run `npm run check` and `npm run build`.
 
 ## Licence
 
-The code is under the [MIT licence](LICENSE). The letters are [Anybody](https://github.com/Etcetera-Type-Co/Anybody), Roboto Flex and Noto, under the SIL Open Font License. The speech model is [Whisper](https://github.com/openai/whisper) (MIT). The model that finds people is [PP-HumanSeg](https://github.com/PaddlePaddle/PaddleSeg/tree/release/2.9/contrib/PP-HumanSeg) (Apache-2.0). The build writes every other notice to `licenses.txt`. The film on the first page is *Night of the Living Dead* (1968), which is in the public domain.
+The code is under the [MIT licence](LICENSE). The letters are [Anybody](https://github.com/Etcetera-Type-Co/Anybody), Roboto Flex and Noto, under the SIL Open Font License. The speech model is [Whisper](https://github.com/openai/whisper) (MIT). The model that finds people is [PP-HumanSeg](https://github.com/PaddlePaddle/PaddleSeg/tree/release/2.9/contrib/PP-HumanSeg) (Apache-2.0). The code that writes AAC sound includes FFmpeg (LGPL-2.1). The build writes every other notice to `licenses.txt`. The film on the first page is *Night of the Living Dead* (1968), which is in the public domain.

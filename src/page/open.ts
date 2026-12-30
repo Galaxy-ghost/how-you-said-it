@@ -6,7 +6,7 @@ import { measure, SAMPLE_RATE } from "../engine/voice.ts";
 import type { Take, Word } from "../score.ts";
 import { loadLetters } from "../type/fonts.ts";
 import { type Decoded, decode } from "./decode.ts";
-import { reapply } from "./fix.ts";
+import { keepFix, reapply } from "./fix.ts";
 import { fit, render, show } from "./layout.ts";
 import { player } from "./player.ts";
 import { reel } from "./reel.ts";
@@ -18,7 +18,7 @@ let pending: UI | null = null;
 function finish(ui: UI, said: string | null) {
   const { film } = app;
   const prior = film.previous?.film;
-  if (prior && !prior.dirty && !prior.undo.length && (prior.base === "arrival" || prior.previous))
+  if (prior?.base === "arrival" && !prior.dirty && !prior.undo.length)
     film.previous = prior.previous;
   app.current = film;
   app.wait = null;
@@ -37,13 +37,11 @@ export function resume() {
 }
 export function stop() {
   app.operation.abort();
-  const { wait, film, current } = app;
-  if (
-    wait?.draft &&
-    !film.take.words.length &&
-    (film.dirty || current.dirty || current.base === "ready")
-  ) {
+  probe?.abort();
+  const { wait, film } = app;
+  if (wait?.draft && !film.take.words.length) {
     restoreFilm();
+    if (app.film.base === "arrival") player.play();
     finish(app.film.base, "Stopped. The words are as they were.");
     return;
   }
@@ -128,9 +126,12 @@ function listenAgain(harder: boolean, language: string | undefined) {
   return () => transcribe(harder, language);
 }
 function rememberTake(film: Film) {
-  const { original, languageCode } = film;
+  const { original, languageCode, edits } = film;
+  const known = new Set(listCorrections().map((r) => r.heard));
+  film.edits = edits.filter((edit) => !edit.rule || known.has(edit.rule));
   film.undo.push(() => {
     film.languageCode = languageCode;
+    film.edits = edits;
     film.original = original;
     film.take = reapply(original);
   });
@@ -167,6 +168,7 @@ export async function transcribe(harder: boolean, language: string | undefined, 
     film.original = take;
     film.take = reapply(take);
     prepare();
+    keepFix();
     reel();
   }
   let decoded: Decoded;

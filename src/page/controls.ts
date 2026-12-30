@@ -18,7 +18,7 @@ import {
   slider,
   unsaved,
 } from "./state.ts";
-import { startTalk, stopTalk } from "./talk.ts";
+import { canTalk, startTalk, stopTalk } from "./talk.ts";
 
 let walking = -1;
 function rects() {
@@ -309,7 +309,7 @@ export function controls() {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       const talk = e.target instanceof HTMLElement && e.target.dataset.id === "talk";
       if (e.code === "Space" && (e.target === document.body || talk)) {
-        if (!talk && !["arrival", "ready", "wait"].includes(app.ui)) return;
+        if (!talk && app.ui !== "wait" && !canTalk()) return;
         e.preventDefault();
         if (!e.repeat)
           timer = window.setTimeout(
