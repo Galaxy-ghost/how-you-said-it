@@ -1,0 +1,42 @@
+import { chromium } from "playwright-core";
+import { createServer } from "vite";
+
+export async function browser(run, args = []) {
+  const server = await createServer({
+    logLevel: "error",
+    define: {
+      "import.meta.env.VITE_MODEL_PATH": JSON.stringify(
+        process.env.MODEL_PATH ?? "/.audit/engine/models/",
+      ),
+    },
+    server: { host: "127.0.0.1", port: 0 },
+  });
+  try {
+    await server.listen();
+    const browser = await chromium.launch({
+      executablePath: "/usr/bin/chromium",
+      headless: true,
+      args: [
+        "--enable-unsafe-webgpu",
+        "--enable-features=Vulkan,WebGPU",
+        "--use-angle=vulkan",
+        "--ignore-gpu-blocklist",
+        ...args,
+      ],
+    });
+    try {
+      const page = await browser.newPage();
+      page.on("console", (m) => {
+        if (m.type() === "error" || process.env.DEBUG_ENGINE)
+          console.log(m.type(), m.text().slice(0, 1500));
+      });
+      page.on("pageerror", console.error);
+      await page.goto(server.resolvedUrls.local[0]);
+      await run(page);
+    } finally {
+      await browser.close();
+    }
+  } finally {
+    await server.close();
+  }
+}

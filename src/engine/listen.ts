@@ -1,0 +1,37 @@
+import type { HeardWord, Take } from "../score.ts";
+
+export type Progress =
+  | { stage: "download"; loaded: number; total: number }
+  | { stage: "listen"; seconds: number; words: HeardWord[] };
+
+export type ListenOptions = {
+  harder?: boolean;
+  language?: string;
+  signal?: AbortSignal;
+  onProgress?: (progress: Progress) => void;
+};
+
+export type Request = Pick<ListenOptions, "harder" | "language"> & { samples: Float32Array };
+export type Reply = Progress | { stage: "done"; take: Take } | { stage: "error"; message: string };
+
+export async function listen(samples: Float32Array, options: ListenOptions = {}): Promise<Take> {
+  const { signal, onProgress, harder, language } = options;
+  signal?.throwIfAborted();
+  const worker = new Worker(new URL("./listen.worker.ts", import.meta.url), { type: "module" });
+  const { promise, resolve, reject } = Promise.withResolvers<Take>();
+  const abort = () => reject(signal?.reason);
+  signal?.addEventListener("abort", abort);
+  try {
+    worker.onmessage = ({ data }: MessageEvent<Reply>) => {
+      if (data.stage === "done") resolve(data.take);
+      else if (data.stage === "error") reject(new Error(data.message));
+      else onProgress?.(data);
+    };
+    worker.onerror = (e) => reject(new Error(e.message || "The speech worker could not start."));
+    worker.postMessage({ samples, harder, language } satisfies Request);
+    return await promise;
+  } finally {
+    signal?.removeEventListener("abort", abort);
+    worker.terminate();
+  }
+}
