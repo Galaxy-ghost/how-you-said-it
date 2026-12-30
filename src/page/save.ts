@@ -7,6 +7,11 @@ import { render, show } from "./layout.ts";
 import { player } from "./player.ts";
 import { app, begin, type Output, seconds, settings } from "./state.ts";
 
+function fileSize(bytes: number) {
+  if (bytes < 1000) return `${bytes} bytes`;
+  if (bytes < 1e6) return `${Math.round(bytes / 1000)} KB`;
+  return `${Math.round(bytes / 1e6)} MB`;
+}
 export function stopSaving() {
   app.operation.abort();
   show("ready", "Stopped. Nothing was saved.");
@@ -122,7 +127,7 @@ export async function save(kind: Output) {
       file,
       name: file.name,
       p: 1,
-      bytes: `${file.size.toLocaleString("en-US")} bytes`,
+      bytes: fileSize(file.size),
     });
     if (kind === "saved") app.film.dirty = false;
     show(kind);

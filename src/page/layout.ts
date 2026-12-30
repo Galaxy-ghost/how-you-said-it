@@ -198,7 +198,7 @@ function fill(stack: HTMLElement, lines: Group[], lands: number[], way: string) 
     line.classList.toggle("small", kind === "small");
     line.classList.toggle("note", note);
     if (note)
-      line.innerHTML = `<span><button data-demo>Edit this film</button> ·  Night of the Living Dead, 1968, public domain. <a href="${CODE}">The code</a></span>`;
+      line.innerHTML = `<span><button data-demo>Edit this film</button> ·  Night of the Living Dead, 1968, public domain. <a href="${CODE}">The code</a> · <a href="./licenses.txt">Licenses</a></span>`;
     if (note) {
       const button = line.querySelector("button");
       if (button) button.onclick = actions.demo;
