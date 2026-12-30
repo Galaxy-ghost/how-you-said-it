@@ -57,11 +57,10 @@ export function cursor() {
 function remember(index: number) {
   const w = app.take.words[index],
     push = w.push;
-  // Leave the unedited transcript intact for undo, including words yet to arrive.
-  if (app.original.words[index] === w) {
-    app.original = { ...app.original, words: app.original.words.slice() };
-    app.original.words[index] = { ...w };
-  }
+  const words = app.take.words.slice();
+  words[index] = { ...w };
+  app.take = { ...app.take, words };
+  app.pic.prepare(app.take, app.people);
   const edit: Edit = { start: w.start, heard: w.heard, change: { push } };
   app.edits.push(edit);
   app.undo.push(() => {
@@ -107,6 +106,7 @@ function undo() {
   revert();
   app.dirty = true;
   fit();
+  if (walking >= 0) walk(Math.min(walking, app.take.words.length - 1));
 }
 function edge() {
   const edge = $("edge"),

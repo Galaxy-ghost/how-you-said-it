@@ -32,10 +32,23 @@ export function field() {
     if (!app.fix) return;
     app.fix.typed = input.value.trim();
     void loadLetters(app.fix.typed.toUpperCase(), { language: app.languageCode }).catch(() => {});
+    const next = matches(app.fix.index, app.fix.typed);
+    const { list, picked } = app.fix;
+    if (
+      list.length !== next.list.length ||
+      list.some((p, i) => p.index !== next.list[i].index || p.alike !== next.list[i].alike)
+    ) {
+      $("tags").replaceChildren();
+      app.fix.picked = picked.filter((i) => next.alike.includes(i));
+    }
+    Object.assign(app.fix, next);
     spell(false);
   };
   input.onkeydown = (e) => {
-    if (e.key === "Enter" && !e.isComposing) fix(true);
+    if (e.key === "Enter" && !e.isComposing) {
+      e.preventDefault();
+      fix(true);
+    }
     if (e.key === "Escape") closeFix();
   };
   return input;
@@ -70,13 +83,43 @@ export function openFix(index: number, resume = player.playing) {
   if (!word || word.id < 0) return;
   player.pause();
   const typed = word.text.slice(0, word.text.length - ending(word.text).length);
+  app.fix = {
+    index,
+    resume,
+    ...matches(index, typed),
+    picked: [],
+    from: typed,
+    typed,
+    byKeyboard: app.keyboard,
+  };
+  spell(false);
+  show("fix");
+  const input = spelling();
+  if (input) {
+    input.value = typed;
+    input.focus({ preventScroll: true });
+    input.select();
+  }
+}
+function matches(index: number, typed: string) {
+  const { words } = app.take;
+  const word = words[index];
   const result = correct(app.take, word.id, typed || word.text);
   const only = !result.correction;
+  const changed = new Set(result.changedIds);
+  const kept = new Set(result.take.words.map((w) => w.id));
   const same: number[] = [],
     alike: number[] = [];
   words.forEach((w, i) => {
     if (w.id < 0) return;
-    if (i === index || (!only && clean(word.heard) === clean(w.heard))) same.push(i);
+    if (
+      i === index ||
+      (!only &&
+        (changed.size
+          ? changed.has(w.id) && kept.has(w.id)
+          : clean(w.heard) === result.correction?.heard))
+    )
+      same.push(i);
     else if (!only && result.similarIds.includes(w.id)) alike.push(i);
   });
   const visible = same.slice(0, 9);
@@ -89,26 +132,7 @@ export function openFix(index: number, resume = player.playing) {
     ink: app.pic.ink(i),
     off: false,
   }));
-  app.fix = {
-    index,
-    resume,
-    same,
-    alike,
-    list,
-    picked: [],
-    from: typed,
-    typed,
-    only,
-    byKeyboard: app.keyboard,
-  };
-  spell(false);
-  show("fix");
-  const input = spelling();
-  if (input) {
-    input.value = typed;
-    input.focus({ preventScroll: true });
-    input.select();
-  }
+  return { same, only, list, alike };
 }
 export function spell(only: boolean) {
   if (!app.fix) return;
@@ -178,12 +202,14 @@ export function fix(all: boolean) {
 export function closeFix() {
   if (!app.fix) return;
   const { byKeyboard, index, resume: play } = app.fix;
+  const word = app.fix.list.find((p) => p.index === index)?.word;
   app.fix = null;
   $("tags").replaceChildren();
   resume();
   if (byKeyboard) {
     $("cursor").focus();
-    walk(index);
+    const id = word?.id;
+    walk(app.take.words.findIndex((w) => w.id === id));
   } else if (play && !player.playing && $("told").hidden) player.play();
 }
 export function tags() {
@@ -200,9 +226,10 @@ export function tags() {
         continue;
       }
       const b = el("button", {
-        textContent: "This too",
+        textContent: picked.includes(p.index) ? "Not this" : "This too",
         ariaLabel: `${p.word.text} at ${clock(p.word.start)} sounds like it. Change it too.`,
       });
+      b.setAttribute("aria-pressed", String(picked.includes(p.index)));
       b.onclick = () => {
         const on = picked.indexOf(p.index);
         if (on < 0) picked.push(p.index);
