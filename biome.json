@@ -1,4 +1,4 @@
 {
-  "files": { "includes": ["src/**", "test/**", "*.json", "*.ts", "!!package-lock.json"] },
+  "files": { "includes": ["src/**", "*.json", "*.ts", "!!package-lock.json"] },
   "formatter": { "lineWidth": 100, "indentStyle": "space" }
 }
