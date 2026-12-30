@@ -11,6 +11,16 @@ Use a secure origin or localhost. Times are seconds from the start of the file. 
 
 `await startMic({ camera, signal, onLevel })` returns a preview `stream`, `cancel()` and `stop()`. The level callback receives linear RMS and pitch in Hz, or null for unvoiced sound. Pass the file from `await stop()` to `openSource`.
 
+## People
+
+Start `listen` and `findPeople(source, { signal, onProgress, onPeople })` together after reading the samples. Detection waits until active speech workers deliver their first words or finish. For silent films start detection directly. It runs in a separate worker with WebGPU or WASM. `onPeople` receives the live object once, on the first frame. `onProgress` reports a fraction. The promise resolves to that same object. Cancellation rejects with the signal reason. A missing model or unsupported runtime leaves unread frames empty and does not prevent export.
+
+Read `people.frames` and `people.cover` again as the worker progresses. Each upright frame has a row-major grid of `cols × rows` values from 0 to 255, smoothed over about 90 ms within a shot. `cuts` holds zero-based shot starts. `fps` is nominal. Use `people.cutout(t)` for the actual presentation time, including on variable-rate film. It returns null for unread frames and frames with no confident person. Stretch the single-channel `alpha` mask from its own dimensions to the original upright frame before applying the painter's crop. Edges are at model resolution. Small, obscured or blurred figures can disappear.
+
+`packPeople(people)` makes a binary Blob from the detected film. `await unpackPeople(blob)` restores its timestamps, run-length encoded masks and coverage without loading a model. Keep it with that exact film.
+
+The worker downloads one 12.21 MB [ONNX conversion](https://huggingface.co/clickup/pp-humansegv2-lite-onnx/tree/038128d0f16f3fc21bd775409e817b5e90786d15) of PaddlePaddle's [PP-HumanSeg V2 Lite](https://github.com/PaddlePaddle/PaddleSeg/tree/release/2.9/contrib/PP-HumanSeg) under [Apache-2.0](https://github.com/PaddlePaddle/PaddleSeg/blob/release/2.9/LICENSE). It uses `model-320x192.onnx` above a 1.2 width-to-height ratio and `model.onnx` (192 × 192) otherwise. Both share the same ONNX Runtime WASM asset as speech.
+
 ## Editing
 
 `correct(take, wordId, newText)` returns a new `take`, `changedIds`, `similarIds` and an optional `correction`. Call `rememberCorrection(correction)` when the correction is present. Call `listCorrections()` to read learned pairs and `forgetCorrection(heard)` to remove one. Use `applyCorrections(take, rules)` for a transcript supplied by the page.
@@ -21,8 +31,14 @@ To join two words, edit the first. The engine includes the next word if the gap 
 
 ## Saving
 
-`await saveVideo(source, take, painter, options?)` and `await saveSound(source, options?)` return a `File`. Supply an optional `signal`, `onProgress(fraction)` and `handle`. A file handle writes directly to the destination. Otherwise the engine uses browser storage when available. Use `soundExtension(source)` when choosing a destination. The video writer resizes the painter. A sound-only file defaults to 1080 × 1920 at 30 fps and accepts `size: { width, height }`. `saveSubtitles(take)` returns an SRT file synchronously.
+`await saveVideo(source, take, painter, options?)` and `await saveSound(source, options?)` return a `File`. Supply an optional `signal`, `onProgress(fraction)` and `handle`. A file handle writes directly to the destination. Otherwise the engine uses browser storage when available. Use `soundExtension(source)` when choosing a destination. Sound extraction copies the original track. `saveSubtitles(take)` returns an SRT file synchronously.
+
+`shapes(source)` in `source.ts` lists the sizes that passed an H.264 test encode at opening. Each has `name`, `width` and `height`. The default is the first available, normally `film` at the upright source size. `wide` (16:9), `tall` (9:16) and `square` fit within the picture unless the short side would fall below 720 pixels. Sound-only input starts at 1080 × 1920 and 30 fps. Odd dimensions round down to even.
+
+Pass `{ size, people }` in the video options. Custom sizes outside the offered list get a test encode before writing. The writer calls `painter.resize(width, height)` and `painter.draw(t, frame, take, people)`. The painter crops the complete upright frame to its output size. Audio-only frames and omitted people are null. Saving never waits for people. To include all detections, pass the completed result.
+
+MP4 contains upright H.264 without rotation metadata. Opening also tests the audio path with actual input. AAC packets are copied. Other audio is encoded to 48 kHz mono or stereo AAC using WebCodecs when available. If needed the engine loads [@mediabunny/aac-encoder](https://github.com/Vanilagy/mediabunny/tree/main/packages/aac-encoder) (MPL-2.0, bundled FFmpeg LGPL-2.1-or-later). Keep the [licenses and rebuild instructions](https://github.com/Vanilagy/mediabunny/blob/main/packages/aac-encoder/README.md#provenance) with distributions. Allow blob workers and WebAssembly in the page's content security policy. Opening cannot predict damage later in a file, loss of the encoder or lack of storage.
 
 ## Local verification
 
-Run `npm run check`, `npm run build` and `npm test`. Tests use Chromium at `/usr/bin/chromium`, ffmpeg, ffprobe, the scene in `.audit/design/shared` and the pinned models in `.audit/engine/models`. Set `MODEL_PATH` to override the test server URL prefix. For local development, `VITE_MODEL_PATH=/.audit/engine/models/ npm run dev` serves the same weights. The normal build downloads the pinned revisions from Hugging Face and uses the browser cache.
+Run `npm run check`, `npm run build` and `npm test`. Tests use Chromium at `/usr/bin/chromium`, ffmpeg, ffprobe, the scene in `.audit/design/shared` and the pinned models in `.audit/engine/models`. Keep both ONNX variants under `.audit/engine/models/clickup/pp-humansegv2-lite-onnx/`. Set `MODEL_PATH` to override the test server URL prefix. For local development, `VITE_MODEL_PATH=/.audit/engine/models/ npm run dev` serves the same weights. The normal build downloads the pinned revisions from Hugging Face and uses the browser cache.
