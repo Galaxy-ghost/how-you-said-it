@@ -115,7 +115,10 @@ export function drawEdge() {
   const { y0, y1 } = app.pic.land,
     edge = $("edge"),
     percent = Math.round(app.limit * 100);
-  edge.style.top = `${(y1 - app.limit * (y1 - y0)) * 100}%`;
+  const top = y1 - app.limit * (y1 - y0);
+  edge.style.top = `${top * 100}%`;
+  // The words lie below the edge, so its handle stands above it wherever there is film to stand on.
+  edge.classList.toggle("over", top * $("pic").clientHeight > 40);
   edge.style.setProperty("--below", `${app.limit * (y1 - y0) * $("pic").clientHeight}px`);
   const tab = edge.querySelector("span");
   if (tab) tab.textContent = app.limit === 1 ? "Pull for more film" : `The voice takes ${percent}%`;

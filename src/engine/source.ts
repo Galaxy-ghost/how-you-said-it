@@ -28,6 +28,7 @@ export type Source = {
   sizes: Shape[];
   file: File;
   duration: number;
+  videoEnd: number;
   width: number;
   height: number;
   rotation: Rotation;
@@ -148,6 +149,7 @@ export async function openSource(file: File): Promise<Source> {
     file,
     sizes: [],
     duration: 0,
+    videoEnd: 0,
     width: 1080,
     height: 1920,
     rotation: 0,
@@ -174,6 +176,7 @@ export async function openSource(file: File): Promise<Source> {
     if (!Number.isFinite(info.duration) || info.duration <= 0)
       return { ...info, reason: "This file has no playable duration." };
     if (video) {
+      info.videoEnd = await video.computeDuration();
       info.width = await video.getDisplayWidth();
       info.height = await video.getDisplayHeight();
       info.rotation = await video.getRotation();

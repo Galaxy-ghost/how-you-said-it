@@ -203,6 +203,10 @@ land-word[plain] > canvas {
   pointer-events: auto;
   touch-action: none;
 }
+#edge.over span {
+  top: auto;
+  bottom: 0;
+}
 #edge span::before {
   content: "";
   position: absolute;

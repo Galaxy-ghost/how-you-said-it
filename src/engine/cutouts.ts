@@ -93,6 +93,7 @@ export class Cutouts implements People {
   }
 
   timeAt(frame: number) {
+    if (frame === this.frames) return this.film.at(-1)?.end ?? 0;
     return this.film[frame]?.start ?? Infinity;
   }
   frameAt(t: number) {
