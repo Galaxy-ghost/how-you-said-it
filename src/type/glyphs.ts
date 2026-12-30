@@ -12,17 +12,17 @@ const CURVE_STEPS = 12;
 const FURTHEST = 4.2;
 
 export class Face {
+  private hb: HB;
+  private plan: Plan;
   private font: HarfBuzz.Font;
   private cache = new Map<string, Glyph>();
   private cap = 0;
   private base = 0;
   private stem: number[] = [];
 
-  constructor(
-    private hb: HB,
-    data: ArrayBuffer,
-    private plan: Plan,
-  ) {
+  constructor(hb: HB, data: ArrayBuffer, plan: Plan) {
+    this.hb = hb;
+    this.plan = plan;
     this.font = new hb.Font(new hb.Face(new hb.Blob(data)));
     const full = this.sample(plan.full),
       stem = this.sample(plan.stem);
@@ -30,10 +30,6 @@ export class Face {
     this.cap = full.height;
     this.base = full.bottom;
     this.stem = plan.stem === "一" ? stem.heights : stem.widths;
-  }
-
-  has(c: string) {
-    return !!this.font.nominalGlyph(c.codePointAt(0) ?? 0);
   }
 
   glyph(text: string) {
@@ -46,9 +42,12 @@ export class Face {
 
   sample(text: string) {
     const hb = this.hb;
-    const corners = [];
+    const corners: number[][][] = [];
+    const fixedWidth = this.plan.widths[0] === this.plan.widths[2];
+    const widthsToSample = fixedWidth ? [100] : this.plan.widths;
+    let glyphs: number[] | undefined;
     for (const wght of this.plan.weights)
-      for (const wdth of this.plan.widths) {
+      for (const wdth of widthsToSample) {
         this.font.setVariations([new hb.Variation("wght", wght), new hb.Variation("wdth", wdth)]);
         const buffer = new hb.Buffer();
         buffer.addText(text);
@@ -59,9 +58,13 @@ export class Face {
         const contours: number[][] = [];
         let penX = 0;
         if (infos.some((info) => !info.codepoint)) return;
-        infos.forEach((info, i) => {
+        // Odia and a few other fonts change glyph IDs with weight. Keep the
+        // same outlines across corners, using each corner's own positioning.
+        glyphs ??= infos.map((info) => info.codepoint);
+        const ids = glyphs.length === infos.length ? glyphs : infos.map((info) => info.codepoint);
+        ids.forEach((id, i) => {
           flatten(
-            this.font.glyphToJson(info.codepoint),
+            this.font.glyphToJson(id),
             penX + positions[i].xOffset,
             positions[i].yOffset,
             contours,
@@ -72,11 +75,20 @@ export class Face {
         corners.push(contours);
       }
     const lengths = corners[0].map((c) => c.length / 2);
-    const points = corners.map((contours) => Float32Array.from(contours.flat()));
-    const boxes = points.map(bounds);
-    points.forEach((p, k) => {
-      for (let i = 0; i < p.length; i += 2) p[i] -= boxes[k].x0;
+    // Some fonts substitute a different outline at an axis extreme. Only interpolate
+    // contours that agree on the number and order of their points.
+    const samples = corners.map((contours) => {
+      const compatible =
+        contours.length === lengths.length && contours.every((c, i) => c.length === lengths[i] * 2);
+      return Float32Array.from((compatible ? contours : corners[0]).flat());
     });
+    const points = fixedWidth ? samples.flatMap((p) => [p, p, p]) : samples;
+    const boxes = points.map(bounds);
+    for (const [i, p] of samples.entries()) {
+      const left = boxes[fixedWidth ? 3 * i : i].x0;
+      for (let j = 0; j < p.length; j += 2) p[j] -= left;
+    }
+    if (boxes.some((box) => box.x0 >= box.x1 || box.y0 >= box.y1)) return;
     const heights = boxes.map((b) => b.y1 - b.y0);
     // Letters fill their cell exactly. Small marks such as an apostrophe keep their place on the line.
     // So does a flat one such as the Japanese long-vowel bar, which then only grows longer, as it does in handwriting.
@@ -189,6 +201,33 @@ function bounds(p: Float32Array) {
   return { x0, x1, y0, y1 };
 }
 
+// There is no font to ask for the O during the very first download.
+function ring() {
+  const points = [];
+  for (const r of [0.5, -0.38]) {
+    for (let i = 0; i < 48; i++) {
+      const angle = (i * Math.PI) / 24;
+      points.push(0.5 + Math.abs(r) * Math.cos(angle), 0.5 + r * Math.sin(angle));
+    }
+  }
+  return Float32Array.from(points);
+}
+export const openO: Glyph = {
+  stem: [0.04, 0.04, 0.04, 0.24, 0.24, 0.24],
+  cap: 1,
+  base: 0,
+  lengths: [48, 48],
+  points: Array(6).fill(ring()),
+  widths: Array(6).fill(1),
+  heights: Array(6).fill(1),
+  height: 1,
+  bottom: 0,
+  fills: true,
+  lone: false,
+  across: 2,
+  down: 2,
+};
+
 const corner = new Float32Array(6);
 
 // `d` is the width axis with 0 = 50, 1 = 100, 2 = 150. Outside 0..2 it carries on along the same line:
@@ -208,7 +247,9 @@ const at = (six: number[], u: number, k: number) => six[k] * (1 - u) + six[3 + k
 export function stemRange(letters: Letters, aspect: number, text: string) {
   const face = letters.glyph(text);
   const k = aspect < 0.45 ? 0 : aspect < 0.7 ? 1 : 2;
-  return [face.stem[k] / face.cap, face.stem[3 + k] / face.cap];
+  const thin = face.stem[k] / face.cap;
+  const black = face.stem[3 + k] / face.cap;
+  return black > thin ? [thin, black] : [0.04, 0.2];
 }
 
 let scratch = new Float32Array(8192);
