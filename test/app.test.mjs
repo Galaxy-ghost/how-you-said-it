@@ -177,6 +177,32 @@ test("short and silent holds leave the edited film in place", async (t) => {
   );
 });
 
+test("saving explains a full disk and a missing video encoder", () =>
+  browser(async (page) => {
+    await page.locator("[data-demo]").click();
+    await page.locator('[data-id="video"]').waitFor();
+    const cdp = await page.context().newCDPSession(page);
+    const origin = new URL(page.url()).origin;
+    const save = async (id, reason) => {
+      await page.locator(`[data-id="${id}"]:not([inert])`).click();
+      await page.getByRole("button", { name: "Try again" }).waitFor();
+      assert.match(await page.locator("#told p").innerText(), reason);
+      assert.deepEqual(await page.locator(".stack button:not([inert])").allInnerTexts(), [
+        "Try again",
+        "Back to the film",
+      ]);
+    };
+    await cdp.send("Storage.overrideQuotaForOrigin", { origin, quotaSize: 65536 });
+    await save("only-sound", /not enough space/);
+    await cdp.send("Storage.overrideQuotaForOrigin", { origin });
+    const download = page.waitForEvent("download");
+    await page.getByRole("button", { name: "Try again" }).click();
+    await download;
+    await page.getByRole("button", { name: "Back to the film" }).click();
+    await page.evaluate(() => delete window.VideoEncoder);
+    await save("video", /cannot make the video/);
+  }, graphics));
+
 async function walk(page, phone, dir, url) {
   const errors = [],
     requests = [];
