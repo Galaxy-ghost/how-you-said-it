@@ -118,6 +118,12 @@ export async function mp4Sound(audio: InputAudioTrack) {
   return new AudioSampleSource({ codec: "aac", quality, transform });
 }
 
+async function firstSound(audio: InputAudioTrack) {
+  // Opus pre-skip can put the first packet before the first decoded sample.
+  for await (const sample of new AudioSampleSink(audio).samples()) return sample;
+  return null;
+}
+
 async function checkSound(audio: InputAudioTrack, sample: AudioSample) {
   const output = new Output({ format: new Mp4OutputFormat(), target: new NullTarget() });
   const dest = await mp4Sound(audio);
@@ -188,7 +194,7 @@ export async function openSource(file: File): Promise<Source> {
     if (audio) {
       if (!info.audioCodec || !(await audio.canDecode()))
         return { ...info, reason: "This browser cannot decode the sound in this file." };
-      using sample = await new AudioSampleSink(audio).getSample(await audio.getFirstTimestamp());
+      using sample = await firstSound(audio);
       if (!sample) return { ...info, reason: "The first audio sample could not be read." };
       try {
         await checkSound(audio, sample);

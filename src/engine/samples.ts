@@ -12,6 +12,8 @@ export async function readSamples(source: Source, signal?: AbortSignal) {
     input,
     output: new Output({ format: new WavOutputFormat(), target: new NullTarget() }),
     tracks: "primary",
+    // Without an explicit origin the conversion starts at the first retained track.
+    trim: { start: 0 },
     video: { discard: true },
     audio: {
       codec: "pcm-f32",
