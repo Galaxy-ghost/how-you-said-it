@@ -56,6 +56,79 @@ function verify(file, still) {
   console.log("Mean RGB difference", difference);
   assert.ok(difference < 5);
 }
+const graphics = [
+  "--use-gl=angle",
+  "--use-angle=vulkan",
+  "--enable-features=Vulkan,DefaultANGLEVulkan,VulkanFromANGLE,WebGPU",
+  "--disable-vulkan-surface",
+];
+
+test("Enter commits once and undo restores a pull after a split", () =>
+  browser(async (page) => {
+    await page.goto(`${page.url()}?at=14.95`);
+    const cursor = page.locator("#cursor"),
+      input = page.locator(".field:not([inert])");
+    await page.locator("[data-demo]").waitFor();
+    await page.waitForFunction(() => document.querySelector("#picture").width > 0);
+    await cursor.focus();
+    await cursor.press("Enter");
+    await input.fill("Barb Ra");
+    await input.press("Enter");
+    assert.equal(await input.isVisible(), false);
+    assert.equal(await cursor.evaluate((e) => e === document.activeElement), true);
+    await cursor.press("ArrowRight");
+    await cursor.press("ArrowRight");
+    const label = () => cursor.getAttribute("aria-label");
+    const before = await label();
+    assert.match(before, /^Stop/);
+    await cursor.press("ArrowDown");
+    assert.notEqual(await label(), before);
+    await cursor.press("Control+z");
+    assert.equal(await label(), before);
+    await cursor.press("Enter");
+    assert.match(await page.locator("#say p").innerText(), /one at a time/);
+    await input.fill("Stopit");
+    assert.equal(
+      await page.locator('[data-id="fix-all"]:not([inert])').innerText(),
+      "Change all 3",
+    );
+    await input.press("Enter");
+    assert.match(await label(), /^Stopit/);
+  }, graphics));
+
+test("a bad drop leaves listening live and stopping releases the whole picture", () =>
+  browser(async (page) => {
+    await page.locator("[data-demo]").waitFor();
+    await page.locator("#file").setInputFiles(scene);
+    const stop = page.locator('[data-id="stop"]:not([inert])');
+    await stop.waitFor();
+    await page.waitForFunction(
+      async () => (await import("/src/page/state.ts")).app.pic.lines.length > 0,
+    );
+    await page.evaluate(() => {
+      const dataTransfer = new DataTransfer();
+      dataTransfer.items.add(new File(["bad"], "bad.mp4"));
+      window.dispatchEvent(new DragEvent("drop", { dataTransfer }));
+    });
+    await page
+      .getByText(/cannot read/i)
+      .first()
+      .waitFor({ timeout: 5000 });
+    assert.equal(await stop.isVisible(), true);
+    await stop.click();
+    await page.locator('[data-id="video"]').waitFor();
+    const { reach, words } = await page.evaluate(async () => {
+      const { app } = await import("/src/page/state.ts");
+      return {
+        reach: app.pic.settings.reach,
+        words: app.pic.lines.flatMap((l) => l.words.map((p) => p.word.id)),
+      };
+    });
+    assert.equal(reach, 1);
+    assert.ok(words.every((id) => id >= 0));
+    if (!words.length) assert.ok(await page.locator('[data-id="subtitles"]').isDisabled());
+  }, graphics));
+
 async function walk(page, phone, dir, url) {
   const errors = [],
     requests = [];
@@ -115,6 +188,11 @@ async function walk(page, phone, dir, url) {
   await settle();
   await shot("arrival");
   assert.ok(!requests.some((url) => /onnx|whisper|silero/.test(url)));
+  if (!phone)
+    await page.evaluate(async () => {
+      const { rememberCorrection } = await import("/src/engine/corrections.ts");
+      rememberCorrection({ heard: "barbara", text: "Babs" });
+    });
   await page.locator("#file").setInputFiles(scene);
   await slab("stop").waitFor();
   await settle();
@@ -134,6 +212,13 @@ async function walk(page, phone, dir, url) {
     }
   }
   await ready();
+  if (!phone) {
+    await press("names");
+    await page.getByRole("button", { name: "Forget Babs" }).click();
+    await press("again");
+    await press("lang-English");
+    await ready();
+  }
   await pause();
   await seek();
   await shot("ready");
@@ -173,6 +258,12 @@ async function walk(page, phone, dir, url) {
   const downloads = [];
   page.on("download", (file) => downloads.push(file.suggestedFilename()));
   await press("video");
+  await page.locator("[data-id=stop]:not([inert])").waitFor();
+  await page.keyboard.press("Space");
+  assert.equal(
+    await page.evaluate(async () => (await import("/src/page/state.ts")).video.paused),
+    true,
+  );
   await press("stop");
   await ready();
   assert.match(await page.locator("#say p").innerText(), /Nothing was saved/);
@@ -186,7 +277,7 @@ async function walk(page, phone, dir, url) {
   await result.saveAs(file);
   await settle();
   await shot("saved");
-  assert.match(await slab("progress").innerText(), /Saved/);
+  assert.match(await slab("progress").innerText(), /Saved[\s\S]* MB/);
   assert.deepEqual(downloads, [result.suggestedFilename()]);
   verify(file, still);
   await press("back");
@@ -222,6 +313,14 @@ async function walk(page, phone, dir, url) {
     assert.match(await page.locator("#say p").innerText(), /how you said it/i);
     assert.equal(await page.locator("#edge span").isVisible(), camera);
     await shot(camera ? "filmed" : "said");
+    await page.getByRole("button", { name: "Put it back" }).click();
+    await ready();
+    if (phone) await press("more");
+    assert.equal(await slab("shape-square").getAttribute("aria-pressed"), "true");
+    const restored = page.waitForEvent("download");
+    await press("subtitles");
+    assert.equal(readFileSync(await (await restored).path(), "utf8").match(/Barbra/gi)?.length, 2);
+    await press("back");
   }
   assert.deepEqual(errors, []);
 }
@@ -267,10 +366,7 @@ test("open a film, correct both names, pull, crop, save, compare and record", {
       }
     },
     [
-      "--use-gl=angle",
-      "--use-angle=vulkan",
-      "--enable-features=Vulkan,DefaultANGLEVulkan,VulkanFromANGLE,WebGPU",
-      "--disable-vulkan-surface",
+      ...graphics,
       "--use-fake-device-for-media-stream",
       "--use-fake-ui-for-media-stream",
       `--use-file-for-fake-audio-capture=${wav}`,
