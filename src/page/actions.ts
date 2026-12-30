@@ -31,7 +31,7 @@ export const actions = {
   },
   back() {
     app.job.file = null;
-    show(app.base);
+    show(app.film.base);
     player.play();
   },
   again: () => show("again"),
@@ -49,14 +49,14 @@ export const actions = {
     fit();
   },
   shape(id: string) {
-    const shape = app.source?.sizes.find((s) => s.name === id);
-    if (!shape || shape === app.shape) return;
-    const before = app.shape;
-    app.undo.push(() => {
-      app.shape = before;
+    const shape = app.film.source?.sizes.find((s) => s.name === id);
+    if (!shape || shape === app.film.shape) return;
+    const before = app.film.shape;
+    app.film.undo.push(() => {
+      app.film.shape = before;
     });
-    app.shape = shape;
-    app.dirty = true;
+    app.film.shape = shape;
+    app.film.dirty = true;
     fit();
   },
   save: () => save("saved"),
@@ -79,8 +79,8 @@ export const actions = {
       show("names", "This browser could not forget that name.");
     }
   },
-  harder: () => transcribe(true, app.languageCode, true),
-  language: (language: string) => transcribe(false, codes[languages.indexOf(language)], true),
+  harder: () => transcribe(true, app.film.languageCode),
+  language: (language: string) => transcribe(false, codes[languages.indexOf(language)]),
   retry: retryListen,
-  continue: () => transcribe(false, undefined, false),
+  continue: retryListen,
 };

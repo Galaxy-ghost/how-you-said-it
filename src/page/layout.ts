@@ -5,7 +5,19 @@ import { player } from "./player.ts";
 import { reel } from "./reel.ts";
 import { type Box, rooms } from "./rooms.ts";
 import { type Group, SCREENS, type Slab, type Told } from "./screens.ts";
-import { $, app, calm, clock, codes, el, languages, seconds, settings, type UI } from "./state.ts";
+import {
+  $,
+  app,
+  calm,
+  clock,
+  codes,
+  el,
+  languages,
+  prepare,
+  seconds,
+  settings,
+  type UI,
+} from "./state.ts";
 import { startTalk, stopTalk } from "./talk.ts";
 
 const CODE = "https://github.com/Galaxy-ghost/how-you-said-it";
@@ -15,7 +27,7 @@ const slabs = new Map<string, Control>();
 export function show(ui: UI, said: string | null = null) {
   if (ui !== app.ui) app.since = seconds();
   Object.assign(app, { ui, more: false, said, hover: -1 });
-  if (ui === "arrival" || ui === "ready") app.base = ui;
+  if (ui === "arrival" || ui === "ready") app.film.base = ui;
   if (screen().told) player.pause();
   fit();
 }
@@ -25,10 +37,10 @@ function screen() {
     ...app,
     how: app.room.how,
     playing: player.playing,
-    duration: app.take.duration,
-    shapes: app.source
-      ? shapes(app.source)
-          .filter((s) => s.name !== "film" || app.source?.hasVideo)
+    duration: app.film.take.duration,
+    shapes: app.film.source
+      ? shapes(app.film.source)
+          .filter((s) => s.name !== "film" || app.film.source?.hasVideo)
           .map((s) => ({
             id: s.name,
             aspect: s.width / s.height,
@@ -40,9 +52,9 @@ function screen() {
       : [],
     languages,
     language:
-      languages[codes.indexOf(app.languageCode)] ??
-      new Intl.DisplayNames(["en"], { type: "language" }).of(app.languageCode) ??
-      app.languageCode,
+      languages[codes.indexOf(app.film.languageCode)] ??
+      new Intl.DisplayNames(["en"], { type: "language" }).of(app.film.languageCode) ??
+      app.film.languageCode,
     do: actions,
   });
   if (
@@ -62,7 +74,7 @@ function screen() {
         land: 1.4,
       });
   }
-  if (app.take.words.length > 200 && ["saved", "words"].includes(app.ui))
+  if (app.film.take.words.length > 200 && ["saved", "words"].includes(app.ui))
     spec.say = "This picture shows the first 200 words. The subtitles keep them all.";
   if (app.job.file && app.said) spec.say = app.said;
   return spec;
@@ -73,10 +85,10 @@ export function fit() {
     vh = $("app").clientHeight;
   if (!vw || !vh) return;
   app.phone = vw < 760;
-  const free = app.base === "arrival",
+  const free = app.film.base === "arrival",
     whole = ["saving", "saved", "sound", "words", "subtitles", "names", "again"].includes(app.ui);
   const loose = free || (app.phone && app.ui === "fix");
-  const ratio = app.shape.width / app.shape.height;
+  const ratio = app.film.shape.width / app.film.shape.height;
   const aspect = loose ? Math.min(ratio, vw / Math.max(1, vh - 270)) : ratio;
   const room = rooms({
     vw,
@@ -93,14 +105,14 @@ export function fit() {
   $("say").dataset.way = room.sayWay;
   if (room.pic.w && room.pic.h && !app.pic.stage.gl.isContextLost()) {
     const dpr = Math.min(2, devicePixelRatio);
-    const { width, height } = app.shape;
+    const { width, height } = app.film.shape;
     app.pic.resize(
       loose ? Math.round(room.pic.w * dpr) : width,
       loose ? Math.round(room.pic.h * dpr) : height,
     );
   }
   app.pic.configure(settings());
-  app.pic.prepare(app.take, app.people);
+  prepare();
   $("app").classList.add("here");
   render();
   reel();
@@ -114,14 +126,15 @@ export const inSight = () => Math.min(1, (app.room.reel.y - app.room.pic.y) / ap
 export function drawEdge() {
   const { y0, y1 } = app.pic.land,
     edge = $("edge"),
-    percent = Math.round(app.limit * 100);
-  const top = y1 - app.limit * (y1 - y0);
+    percent = Math.round(app.film.limit * 100);
+  const top = y1 - app.film.limit * (y1 - y0);
   edge.style.top = `${top * 100}%`;
   // The words lie below the edge, so its handle stands above it wherever there is film to stand on.
   edge.classList.toggle("over", top * $("pic").clientHeight > 40);
-  edge.style.setProperty("--below", `${app.limit * (y1 - y0) * $("pic").clientHeight}px`);
+  edge.style.setProperty("--below", `${app.film.limit * (y1 - y0) * $("pic").clientHeight}px`);
   const tab = edge.querySelector("span");
-  if (tab) tab.textContent = app.limit === 1 ? "Pull for more film" : `The voice takes ${percent}%`;
+  if (tab)
+    tab.textContent = app.film.limit === 1 ? "Pull for more film" : `The voice takes ${percent}%`;
   edge.setAttribute("aria-valuenow", String(percent));
   edge.setAttribute("aria-valuetext", `${percent} percent of the picture`);
 }
@@ -129,7 +142,7 @@ export function render() {
   const spec = screen(),
     sides = "take" in app.room;
   const focused = document.activeElement?.closest?.(".stack, .told");
-  $("app").toggleAttribute("data-arrival", app.base === "arrival");
+  $("app").toggleAttribute("data-arrival", app.film.base === "arrival");
   const lines = [...spec.make, ...(spec.take ?? [])],
     lands = [...spec.lands, ...(spec.takeLands ?? [])];
   // With land on both sides of the picture, what is left to do stands to the right of it.
@@ -147,13 +160,14 @@ export function render() {
     .filter(Boolean)
     .join(" ");
   if ($("aloud").textContent !== aloud) $("aloud").textContent = aloud;
-  const undo = app.undo.length > 0 && (app.ui === "ready" || app.ui === "arrival");
+  const undo =
+    (app.film.undo.length > 0 || app.film.previous) && (app.ui === "ready" || app.ui === "arrival");
   const text = spec.say || (spec.told ? "" : " ");
   const say = $("say").querySelector("p");
   if (say && say.textContent !== text) say.textContent = text;
   $("undo").hidden = !undo;
   $("say").querySelector("land-word")?.set({ text: "How You Said It", weight: 0.8 });
-  $("edge").hidden = app.ui !== "ready" || !app.source?.hasVideo;
+  $("edge").hidden = app.ui !== "ready" || !app.film.source?.hasVideo;
   drawEdge();
   $("cursor").hidden = !(app.ui === "ready" || app.ui === "arrival" || app.ui === "wait");
   if (
@@ -289,7 +303,7 @@ function voiceIn(i: number, n: number) {
     return s[Math.max(0, s.length - 1 - (n - 1 - i) * 3)]?.v ?? 0;
   }
   const at = player.t - (n - 1 - i) * 0.045;
-  return (app.take.envelope[Math.max(0, Math.round(at * 100))] ?? 0) ** 1.8;
+  return (app.film.take.envelope[Math.max(0, Math.round(at * 100))] ?? 0) ** 1.8;
 }
 
 let toldKey = "";

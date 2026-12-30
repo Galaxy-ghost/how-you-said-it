@@ -23,7 +23,8 @@ export async function share() {
   }
 }
 function bars() {
-  const { take, pic } = app,
+  const { take } = app.film;
+  const { pic } = app,
     n = pic.aspect < 0.8 ? 72 : 144,
     size = take.envelope.length / n;
   const peak = take.envelope.reduce((m, v) => Math.max(m, v), 0.01);
@@ -37,11 +38,11 @@ function bars() {
   });
 }
 export function preview(p: number) {
-  const count = Math.min(200, app.take.words.length);
+  const count = Math.min(200, app.film.take.words.length);
   return { set: poster(app.job.rows, (i) => app.pic.ink(i), p, count), whole: true };
 }
 async function write(kind: Output, signal: AbortSignal, onProgress: (p: number) => void) {
-  const { source, take, shape, people } = app;
+  const { source, take, shape, people } = app.film;
   if (!source) throw new Error("No file");
   if (kind === "sound") {
     app.job.bars = bars();
@@ -61,11 +62,11 @@ async function write(kind: Output, signal: AbortSignal, onProgress: (p: number) 
   }
   await loadLetters(take.words.map((w) => w.text.toUpperCase()).join(" "), {
     signal,
-    language: app.languageCode,
+    language: app.film.languageCode,
   });
   signal.throwIfAborted();
   const canvas = document.createElement("canvas"),
-    painter = picture(canvas, settings());
+    painter = picture(canvas, { ...settings(), reach: 1 });
   try {
     if (kind === "saved")
       return await saveVideo(source, take, painter, { size: shape, signal, onProgress, people });
@@ -81,13 +82,14 @@ async function write(kind: Output, signal: AbortSignal, onProgress: (p: number) 
   }
 }
 export async function save(kind: Output) {
-  if (!app.source || (kind === "saved" && !app.source.canEncode)) {
+  if (app.wait) return;
+  if (!app.film.source || (kind === "saved" && !app.film.source.canEncode)) {
     show("unsaveable");
     return;
   }
   player.pause();
   const signal = begin(),
-    { width, height } = app.shape;
+    { width, height } = app.film.shape;
   const start = seconds();
   let last = 0;
   Object.assign(app.job, {
@@ -96,7 +98,7 @@ export async function save(kind: Output) {
     size: `${width} by ${height}`,
     left: "",
     file: null,
-    rows: posterRows(app.take.words.slice(0, 200), width / height),
+    rows: posterRows(app.film.take.words.slice(0, 200), width / height),
   });
   show("saving");
   try {
@@ -122,7 +124,7 @@ export async function save(kind: Output) {
       p: 1,
       bytes: `${file.size.toLocaleString("en-US")} bytes`,
     });
-    if (kind === "saved") app.dirty = false;
+    if (kind === "saved") app.film.dirty = false;
     show(kind);
   } catch (error) {
     if (!signal.aborted) {

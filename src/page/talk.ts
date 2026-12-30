@@ -55,7 +55,7 @@ export async function stopTalk() {
   if (!talk) {
     if (!signal.aborted) {
       app.operation.abort();
-      show(app.ui === "asking" ? app.base : "short");
+      show(app.ui === "asking" ? app.film.base : "short");
     }
     return;
   }

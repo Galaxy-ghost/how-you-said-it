@@ -6,7 +6,7 @@ let joining = false;
 export const player = {
   get t() {
     return joining
-      ? (start + (from === null ? 0 : seconds() - from)) % app.take.duration
+      ? (start + (from === null ? 0 : seconds() - from)) % app.film.take.duration
       : video.currentTime;
   },
   get playing() {
@@ -33,6 +33,11 @@ export const player = {
     } else video.currentTime = Math.max(0, t);
   },
   demo() {
+    if (video.src.startsWith("blob:")) {
+      URL.revokeObjectURL(video.src);
+      video.removeAttribute("src");
+      video.load();
+    }
     const at = new URL(location.href).searchParams.get("at");
     start = at === null ? 13.36 : Number(at) || 0;
     from = at === null ? seconds() : null;
@@ -49,7 +54,7 @@ export const player = {
     };
   },
   join(file: File) {
-    if (joining) video.src = URL.createObjectURL(file);
+    if (joining && !video.src) video.src = URL.createObjectURL(file);
   },
   open(file: File) {
     joining = false;

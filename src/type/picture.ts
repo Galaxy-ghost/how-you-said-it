@@ -22,6 +22,7 @@ type Settings = {
   language: string;
   free: boolean;
   reach: number;
+  finding: boolean;
 };
 type Overlay = {
   set: Row[];
@@ -175,7 +176,7 @@ class Picture implements Painter {
     if (!rows) this.near(t);
     const { width: W, height: H } = this.canvas;
     const frame = this.frame(t, W, H);
-    const waiting = this.heads && this.heads.frame(t) < 0;
+    const waiting = this.settings.finding && this.heads && this.heads.frame(t) < 0;
     frame.limit *= waiting ? 0.42 : this.settings.reach;
     if (rows) Object.assign(frame, { cover: null, limit: rows.limit ?? 1 });
     if (rows?.whole)

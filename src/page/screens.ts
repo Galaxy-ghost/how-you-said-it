@@ -82,19 +82,28 @@ const camera = (a: Context) =>
   slab("camera", "With camera", { land: 0.8, act: a.do.camera, pressed: a.camera, weight: 0.4 });
 const open = (a: Context, text = "Another video") => slab("open", text, { act: a.do.pick });
 const video = (a: Context) =>
-  slab("video", "Take the video", { tone: "hot", land: 2.6, weight: 0.85, act: a.do.save });
+  slab("video", a.film.source?.canEncode ? "Take the video" : "What you can take", {
+    tone: "hot",
+    land: 2.6,
+    weight: 0.85,
+    act: a.do.save,
+  });
 const others = (a: Context) => [
   slab("only-sound", "Only the sound", {
-    off: !a.source?.hasAudio,
+    off: !a.film.source?.hasAudio,
     act: a.do.saveSound,
     weight: 0.4,
   }),
   slab("subtitles", "The subtitles", {
-    off: !a.take.words.length,
+    off: !a.film.take.words.length,
     act: a.do.saveSubtitles,
     weight: 0.4,
   }),
-  slab("every-word", "Every word", { off: !a.take.words.length, act: a.do.saveWords, weight: 0.4 }),
+  slab("every-word", "Every word", {
+    off: !a.film.take.words.length,
+    act: a.do.saveWords,
+    weight: 0.4,
+  }),
 ];
 const shapes = (a: Context): Group => ({
   kind: "shapes",
@@ -103,7 +112,7 @@ const shapes = (a: Context): Group => ({
       land: aspect,
       rows,
       weight: 0.5,
-      pressed: a.shape.name === id,
+      pressed: a.film.shape.name === id,
       act: () => a.do.shape(id),
       label: `Shape: ${text.toLowerCase()}`,
     }),
@@ -223,13 +232,17 @@ const wait = (a: Context): Screen => {
   }[stage];
   const stop = slab("stop", "Stop", { act: a.do.stop, weight: 0.4 });
   return {
-    say: again
-      ? "The words you have stay until the new ones come."
-      : stage === "fetch"
-        ? "Every O is a sound in your video. The words come next."
-        : stage === "listen"
-          ? "You can fix words while it listens."
-          : "All the words are here.",
+    say:
+      a.said ??
+      (!a.film.source?.canEncode
+        ? "This browser cannot save video. You can take the sound, words and subtitles."
+        : again
+          ? "The words you have stay until the new ones come."
+          : stage === "fetch"
+            ? "Every O is a sound in your video. The words come next."
+            : stage === "listen"
+              ? "You can fix words while it listens."
+              : "All the words are here."),
     make: [
       [slab("progress", says[0], { tone: "black", land: 3.2, progress: p, small: says[1] })],
       ...(a.phone ? [[play(a), sound(a), stop]] : [[play(a), sound(a)], [stop]]),
@@ -239,7 +252,7 @@ const wait = (a: Context): Screen => {
   };
 };
 
-const tryAgain = (a: Context) => [[talk(a)], [camera(a), open(a, "Open a video")]];
+const tryAgain = (a: Context) => [[talk(a)], [camera(a), open(a, "Open a video"), back(a)]];
 const TRY = { lands: [1.7, 1] };
 
 export const SCREENS: Record<State["ui"], (a: Context) => Screen> = {
@@ -443,7 +456,7 @@ export const SCREENS: Record<State["ui"], (a: Context) => Screen> = {
       few(a, [
         back(a),
         slab("subtitles", "The subtitles", {
-          off: !a.take.words.length,
+          off: !a.film.take.words.length,
           act: a.do.saveSubtitles,
           weight: 0.4,
         }),
@@ -496,7 +509,7 @@ export const SCREENS: Record<State["ui"], (a: Context) => Screen> = {
     },
   }),
   long: (a) => ({
-    say: "",
+    say: a.said ?? "",
     make: [[slab("continue", "Keep going", { tone: "hot", act: a.do.continue })], [back(a)]],
     lands: [2, 1],
     told: {
@@ -525,7 +538,7 @@ export const SCREENS: Record<State["ui"], (a: Context) => Screen> = {
     say: "",
     make: [
       [slab("open", "Open another", { tone: "hot", act: a.do.pick, weight: 0.8, land: 2 })],
-      [talk(a)],
+      [talk(a), back(a)],
     ],
     lands: [2, 1.4],
     told: {

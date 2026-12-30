@@ -1,11 +1,23 @@
 import { spelled } from "../type/lines.ts";
 import { actions, toggle } from "./actions.ts";
 import { openFix, reapply } from "./fix.ts";
-import { drawEdge, fit, render } from "./layout.ts";
-import { openFile } from "./open.ts";
+import { drawEdge, fit, render, show } from "./layout.ts";
+import { openFile, restoreFilm } from "./open.ts";
 import { player } from "./player.ts";
 import { reel } from "./reel.ts";
-import { $, app, canvas, clamp, clock, type Edit, fileInput, settings, slider } from "./state.ts";
+import {
+  $,
+  app,
+  canvas,
+  clamp,
+  clock,
+  type Edit,
+  fileInput,
+  prepare,
+  settings,
+  slider,
+  unsaved,
+} from "./state.ts";
 import { startTalk, stopTalk } from "./talk.ts";
 
 let walking = -1;
@@ -32,19 +44,19 @@ function wordAt(e: PointerEvent) {
       x <= r.x1 + 4 &&
       y >= r.y0 - 4 &&
       y <= r.y1 + 4 &&
-      app.take.words[i]?.id >= 0
+      app.film.take.words[i]?.id >= 0
     )
       return i;
   return -1;
 }
 export function walk(index: number) {
-  const word = app.take.words[index];
+  const word = app.film.take.words[index];
   if (!word || word.id < 0) return;
   walking = index;
   if (!rects().has(index)) player.seek(word.start + (word.end - word.start) * 0.7);
   $("cursor").setAttribute(
     "aria-label",
-    `${word.text} Word ${index + 1} of ${app.take.words.length}, at ${clock(word.start)}. Loudness ${Math.round(clamp(word.force + word.push) * 100)} of 100.`,
+    `${word.text} Word ${index + 1} of ${app.film.take.words.length}, at ${clock(word.start)}. Loudness ${Math.round(clamp(word.force + word.push) * 100)} of 100.`,
   );
 }
 export function cursor() {
@@ -55,26 +67,26 @@ export function cursor() {
     : "left:0;top:0;width:1px;height:1px";
 }
 function remember(index: number) {
-  const w = app.take.words[index],
+  const w = app.film.take.words[index],
     push = w.push;
-  const words = app.take.words.slice();
+  const words = app.film.take.words.slice();
   words[index] = { ...w };
-  app.take = { ...app.take, words };
-  app.pic.prepare(app.take, app.people);
+  app.film.take = { ...app.film.take, words };
+  prepare();
   const edit: Edit = { start: w.start, heard: w.heard, change: { push } };
-  app.edits.push(edit);
-  app.undo.push(() => {
-    app.edits.pop();
-    app.take = reapply(app.original);
+  app.film.edits.push(edit);
+  app.film.undo.push(() => {
+    app.film.edits.pop();
+    app.film.take = reapply(app.film.original);
   });
 }
 function pushTo(index: number, push: number) {
-  const w = app.take.words[index];
+  const w = app.film.take.words[index];
   w.push = clamp(push, -1, 1);
   app.pic.touch(index);
-  const last = app.edits.at(-1);
+  const last = app.film.edits.at(-1);
   if (last && "push" in last.change) last.change.push = w.push;
-  app.dirty = true;
+  app.film.dirty = true;
   const name = spelled(w.text);
   app.said =
     Math.abs(w.push) < 0.04
@@ -87,7 +99,7 @@ function heightOf(index: number) {
   return app.pic.view(player.t).cells.find((c) => c.index === index)?.h ?? 0;
 }
 function follow(index: number, height: number) {
-  const word = app.take.words[index];
+  const word = app.film.take.words[index];
   let lo = -1,
     hi = 1;
   for (let i = 0; i < 9; i++) {
@@ -101,42 +113,46 @@ function follow(index: number, height: number) {
 function undo() {
   if (!["arrival", "ready"].includes(app.ui)) return;
   app.said = null;
-  const revert = app.undo.pop();
-  if (!revert) return;
-  revert();
-  app.dirty = true;
-  fit();
-  if (walking >= 0) walk(Math.min(walking, app.take.words.length - 1));
+  const revert = app.film.undo.pop();
+  if (revert) {
+    app.film.dirty = true;
+    revert();
+    fit();
+  } else if (app.film.previous) {
+    restoreFilm();
+    show(app.film.base);
+  }
+  if (walking >= 0) walk(Math.min(walking, app.film.take.words.length - 1));
 }
 function edge() {
   const edge = $("edge"),
     tab = edge.querySelector("span");
   if (!tab) return;
   function set(limit: number, held: boolean) {
-    app.limit = limit > 0.96 ? 1 : clamp(limit, 0.2, 1);
+    app.film.limit = limit > 0.96 ? 1 : clamp(limit, 0.2, 1);
     edge.classList.toggle("held", held);
     app.pic.configure(settings());
     drawEdge();
   }
   function keep(before: number) {
-    set(app.limit, false);
-    if (app.limit === before) return;
-    app.undo.push(() => set(before, false));
-    app.dirty = true;
+    set(app.film.limit, false);
+    if (app.film.limit === before) return;
+    app.film.undo.push(() => set(before, false));
+    app.film.dirty = true;
     app.said =
-      app.limit === 1
+      app.film.limit === 1
         ? "The voice may take the whole picture."
-        : `The voice takes ${Math.round(app.limit * 100)}% of the picture at most.`;
+        : `The voice takes ${Math.round(app.film.limit * 100)}% of the picture at most.`;
     render();
   }
   let from: { y: number; limit: number; was: boolean } | null = null;
   tab.onpointerdown = (e) => {
     tab.setPointerCapture(e.pointerId);
-    from = { y: e.clientY, limit: app.limit, was: player.playing };
+    from = { y: e.clientY, limit: app.film.limit, was: player.playing };
     player.pause();
-    if (!app.view.cells.length && app.take.words.length)
-      player.seek(app.take.words.reduce((a, w) => (w.force > a.force ? w : a)).end - 0.05);
-    set(app.limit, true);
+    if (!app.view.cells.length && app.film.take.words.length)
+      player.seek(app.film.take.words.reduce((a, w) => (w.force > a.force ? w : a)).end - 0.05);
+    set(app.film.limit, true);
   };
   tab.onpointermove = (e) => {
     if (from)
@@ -166,7 +182,7 @@ function edge() {
     )[e.key];
     if (!step) return;
     e.preventDefault();
-    const limit = app.limit;
+    const limit = app.film.limit;
     set(limit + step, false);
     keep(limit);
   };
@@ -213,7 +229,7 @@ function pointer() {
     if (e.type === "pointerup") {
       if (g.index < 0) return toggle();
       if (!g.moved) return openFix(g.index, g.was);
-      if (Math.abs(app.take.words[g.index].push) < 0.04) pushTo(g.index, 0);
+      if (Math.abs(app.film.take.words[g.index].push) < 0.04) pushTo(g.index, 0);
     }
     if (g.was) player.play();
     render();
@@ -229,7 +245,7 @@ export function controls() {
   const button = $("cursor");
   button.onfocus = () => {
     player.pause();
-    walk([...rects().keys()].at(-1) ?? app.take.words.findIndex((w) => w.end > player.t));
+    walk([...rects().keys()].at(-1) ?? app.film.take.words.findIndex((w) => w.end > player.t));
     render();
   };
   button.onblur = () => {
@@ -240,10 +256,10 @@ export function controls() {
   };
   button.onkeydown = (e) => {
     if (["ArrowRight", "ArrowLeft"].includes(e.key))
-      walk(clamp(walking + (e.key === "ArrowRight" ? 1 : -1), 0, app.take.words.length - 1));
+      walk(clamp(walking + (e.key === "ArrowRight" ? 1 : -1), 0, app.film.take.words.length - 1));
     else if (walking >= 0 && ["ArrowUp", "ArrowDown"].includes(e.key)) {
       remember(walking);
-      pushTo(walking, app.take.words[walking].push + (e.key === "ArrowUp" ? 0.1 : -0.1));
+      pushTo(walking, app.film.take.words[walking].push + (e.key === "ArrowUp" ? 0.1 : -0.1));
       walk(walking);
     } else if (e.key === "Escape") button.blur();
     else return;
@@ -293,6 +309,7 @@ export function controls() {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       const talk = e.target instanceof HTMLElement && e.target.dataset.id === "talk";
       if (e.code === "Space" && (e.target === document.body || talk)) {
+        if (!talk && !["arrival", "ready", "wait"].includes(app.ui)) return;
         e.preventDefault();
         if (!e.repeat)
           timer = window.setTimeout(
@@ -315,7 +332,7 @@ export function controls() {
     if (timer !== undefined) {
       clearTimeout(timer);
       timer = undefined;
-      toggle();
+      if (["arrival", "ready", "wait"].includes(app.ui)) toggle();
     } else void stopTalk();
   };
   window.onpointerup = window.onpointercancel = () => {
@@ -328,7 +345,7 @@ export function controls() {
   };
   window.onbeforeunload = (e) => {
     if (
-      app.dirty ||
+      unsaved(app.film) ||
       app.talk ||
       app.ui === "saving" ||
       (app.fix && app.fix.typed !== app.fix.from)

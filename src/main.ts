@@ -3,7 +3,7 @@ import { unpackPeople } from "./engine/cutouts.ts";
 import { controls } from "./page/controls.ts";
 import { start } from "./page/draw.ts";
 import { fit, show } from "./page/layout.ts";
-import { demo, demoDownload } from "./page/open.ts";
+import { demo } from "./page/open.ts";
 import { player } from "./page/player.ts";
 import { rooms } from "./page/rooms.ts";
 import { $, app, calm, canvas, el, init, settings } from "./page/state.ts";
@@ -52,6 +52,7 @@ async function run() {
         calm: calm.matches,
         free: true,
         reach: 1,
+        finding: false,
         film: 4 / 3,
       }),
       initial,
@@ -71,17 +72,16 @@ async function run() {
     fetch("./demo/scene.json").then((r) => r.json() as Promise<Take>),
     loadLetters("How You Said It"),
   ]);
-  app.rules = listCorrections();
-  app.original = app.take = applyCorrections(
+  app.film.original = app.film.take = applyCorrections(
     { ...data, envelope: Float32Array.from(data.envelope) },
-    app.rules,
+    listCorrections(),
   );
   document
     .querySelector<HTMLElementTagNameMap["land-word"]>("#drop land-word")
     ?.set({ text: "Let go to open it", weight: 0.9 });
   controls();
-  const signal = demoDownload.signal;
-  const people = fetch("./demo/scene.people", { signal })
+  const film = app.film;
+  const people = fetch("./demo/scene.people")
     .then((r) => r.blob())
     .then(unpackPeople);
   player.demo();
@@ -89,10 +89,10 @@ async function run() {
   start();
   app.started = true;
   new ResizeObserver(fit).observe($("app"));
-  void loadLetters(app.take.words.map((w) => w.text.toUpperCase()).join(" ")).catch(() => {});
+  void loadLetters(app.film.take.words.map((w) => w.text.toUpperCase()).join(" ")).catch(() => {});
   void people
     .then((p) => {
-      if (!signal.aborted) app.people = p;
+      film.people = p;
     })
     .catch(() => {});
   void demo();

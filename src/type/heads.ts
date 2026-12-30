@@ -111,10 +111,7 @@ export class Heads {
     readonly crop: (t: number) => Box,
   ) {}
   frame(t: number) {
-    const i = this.people.frameAt(t);
-    return i === this.people.frames - 1 && t > this.people.timeAt(i) + 1.5 / this.people.fps
-      ? -1
-      : i;
+    return t < this.people.timeAt(this.people.frames) ? this.people.frameAt(t) : -1;
   }
   shotEnd(t: number) {
     const frame = this.people.frameAt(t);

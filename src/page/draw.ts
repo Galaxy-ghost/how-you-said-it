@@ -35,7 +35,9 @@ function bars(age: number): View {
   return { cells, rows: [{ y0: 0, y1: H + 1, behind: false, flood: Math.min(1, age / 0.35) }] };
 }
 function draw(t: number, frame: HTMLVideoElement | null) {
-  const { pic, take, people, ui, talk, fix, job } = app;
+  const { pic, ui, talk, fix, job, film, wait } = app;
+  const { people } = film;
+  const take = wait?.preview ?? film.take;
   const age = calm.matches ? 9 : seconds() - app.since;
   const filmOn = Number(video.readyState >= 2 && !!video.videoWidth);
   pic.configure(settings());

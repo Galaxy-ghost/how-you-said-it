@@ -2,7 +2,7 @@ import { css } from "../type/lines.ts";
 import { syllables } from "./sounds.ts";
 import { $, app, clamp, slider } from "./state.ts";
 export const reelLong = () =>
-  app.talk ? Math.max(8, app.talk.samples.at(-1)?.t ?? 0) : app.take.duration;
+  app.talk ? Math.max(8, app.talk.samples.at(-1)?.t ?? 0) : app.film.take.duration;
 
 export function reel() {
   const canvas = $("reel").querySelector("canvas"),
@@ -15,11 +15,11 @@ export function reel() {
     long = reelLong(),
     { talk } = app;
   if (!g) return;
-  const levels = talk ? talk.samples.map((s) => s.v ** 2) : app.take.envelope,
+  const levels = talk ? talk.samples.map((s) => s.v ** 2) : app.film.take.envelope,
     n = talk ? (levels.length * long) / Math.max(0.1, talk.samples.at(-1)?.t ?? 0) : levels.length;
   const said = talk
     ? syllables(talk.samples).map((s) => ({ ...s, force: s.peak, push: 0 }))
-    : app.take.words;
+    : app.film.take.words;
   g.fillStyle = "#1d1a18";
   g.fillRect(0, 0, W, H);
   g.fillStyle = "#5d564e";

@@ -31,7 +31,9 @@ export function field() {
   input.oninput = () => {
     if (!app.fix) return;
     app.fix.typed = input.value.trim();
-    void loadLetters(app.fix.typed.toUpperCase(), { language: app.languageCode }).catch(() => {});
+    void loadLetters(app.fix.typed.toUpperCase(), { language: app.film.languageCode }).catch(
+      () => {},
+    );
     const next = matches(app.fix.index, app.fix.typed);
     const { list, picked } = app.fix;
     if (
@@ -67,9 +69,9 @@ function match(words: Word[], edit: Edit) {
   return found;
 }
 export function reapply(take: Take) {
-  if (!app.edits.length) return take;
+  if (!app.film.edits.length) return take;
   take = { ...take, words: take.words.slice() };
-  for (const edit of app.edits) {
+  for (const edit of app.film.edits) {
     const w = match(take.words, edit);
     if (!w) continue;
     if ("push" in edit.change) take.words[take.words.indexOf(w)] = { ...w, push: edit.change.push };
@@ -78,7 +80,7 @@ export function reapply(take: Take) {
   return take;
 }
 export function openFix(index: number, resume = player.playing) {
-  const { words } = app.take,
+  const { words } = app.film.take,
     word = words[index];
   if (!word || word.id < 0) return;
   player.pause();
@@ -102,9 +104,9 @@ export function openFix(index: number, resume = player.playing) {
   }
 }
 function matches(index: number, typed: string) {
-  const { words } = app.take;
+  const { words } = app.film.take;
   const word = words[index];
-  const result = correct(app.take, word.id, typed || word.text);
+  const result = correct(app.film.take, word.id, typed || word.text);
   const only = !result.correction;
   const changed = new Set(result.changedIds);
   const kept = new Set(result.take.words.map((w) => w.id));
@@ -152,7 +154,7 @@ export function fix(all: boolean) {
   if (f.typed !== f.from || f.picked.length) {
     const word = f.list.find((p) => p.index === f.index)?.word;
     if (!word) return;
-    const count = app.edits.length;
+    const count = app.film.edits.length;
     let rule = null;
     for (const selected of [
       word,
@@ -163,11 +165,11 @@ export function fix(all: boolean) {
         heard: selected.heard,
         change: { text: f.typed, all: all && selected === word },
       };
-      const w = match(app.take.words, edit);
+      const w = match(app.film.take.words, edit);
       if (!w) continue;
-      const result = correct(app.take, w.id, f.typed, !edit.change.all);
-      app.take = result.take;
-      app.edits.push(edit);
+      const result = correct(app.film.take, w.id, f.typed, !edit.change.all);
+      app.film.take = result.take;
+      app.film.edits.push(edit);
       if (result.correction) rule = result.correction;
     }
     const saved = rule,
@@ -184,10 +186,10 @@ export function fix(all: boolean) {
       } catch {
         app.said = "Changed here. This browser could not keep the name.";
       }
-    app.dirty = true;
-    app.undo.push(() => {
-      app.edits.length = count;
-      app.take = reapply(app.original);
+    app.film.dirty = true;
+    app.film.undo.push(() => {
+      app.film.edits.length = count;
+      app.film.take = reapply(app.film.original);
       if (saved)
         try {
           if (previous) rememberCorrection(previous);
@@ -209,7 +211,7 @@ export function closeFix() {
   if (byKeyboard) {
     $("cursor").focus();
     const id = word?.id;
-    walk(app.take.words.findIndex((w) => w.id === id));
+    walk(app.film.take.words.findIndex((w) => w.id === id));
   } else if (play && !player.playing && $("told").hidden) player.play();
 }
 export function tags() {
