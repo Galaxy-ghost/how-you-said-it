@@ -21,6 +21,7 @@ export async function browser(run, args = []) {
         "--enable-features=Vulkan,WebGPU",
         "--use-angle=vulkan",
         "--ignore-gpu-blocklist",
+        "--disable-accelerated-video-decode",
         ...args,
       ],
     });

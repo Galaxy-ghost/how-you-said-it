@@ -10,6 +10,7 @@
   },
   "dependencies": {
     "@huggingface/transformers": "4.4.0",
+    "@mediabunny/aac-encoder": "1.66.8",
     "@ricky0123/vad-web": "0.0.31",
     "mediabunny": "1.66.8",
     "onnxruntime-web": "1.31.1"

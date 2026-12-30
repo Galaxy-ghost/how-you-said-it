@@ -1,12 +1,18 @@
 import {
   ALL_FORMATS,
   type AudioCodec,
+  type AudioSample,
   AudioSampleSink,
+  AudioSampleSource,
   BlobSource,
   CanvasSource,
+  canEncodeAudio,
   canEncodeVideo,
+  EncodedAudioPacketSource,
+  EncodedPacketSink,
   HLS,
   Input,
+  type InputAudioTrack,
   Mp4OutputFormat,
   NullTarget,
   Output,
@@ -15,7 +21,11 @@ import {
   VideoSampleSink,
 } from "mediabunny";
 
+export type Size = { width: number; height: number };
+export type Shape = Size & { name: "film" | "wide" | "tall" | "square" };
+
 export type Source = {
+  sizes: Shape[];
   file: File;
   duration: number;
   width: number;
@@ -42,40 +52,95 @@ export function videoConfig(source: Source) {
   return { codec: "avc", quality: new Quality({ bitrate: source.bitrate }) } as const;
 }
 
-export async function encodingIssue(source: Source) {
-  const { width, height, rotation, frameRate } = source;
-  if (width <= 0 || height <= 0 || width % 2 || height % 2)
-    return "H.264 needs a positive, even width and height.";
-  const { quality } = videoConfig(source);
-  const supported = await canEncodeVideo("avc", {
-    width: rotation % 180 ? height : width,
-    height: rotation % 180 ? width : height,
-    frameRate,
-    quality,
-  });
-  if (!supported) return `This browser cannot save H.264 at ${width} × ${height}.`;
-  const canvas = new OffscreenCanvas(
-    rotation % 180 ? height : width,
-    rotation % 180 ? width : height,
-  );
-  if (!canvas.getContext("2d")) return "The browser cannot draw a picture this large.";
-  const output = new Output({ format: new Mp4OutputFormat(), target: new NullTarget() });
-  const track = new CanvasSource(canvas, videoConfig(source));
-  output.addVideoTrack(track, { rotation });
+export function evenSize({ width, height }: Size): Size {
+  return { width: Math.floor(width / 2) * 2, height: Math.floor(height / 2) * 2 };
+}
+
+function candidates(source: Source): Shape[] {
+  const film = evenSize(source);
+  const fit = (x: number, y: number) => {
+    const unit = Math.max(
+      720 / Math.min(x, y),
+      Math.floor(Math.min(film.width / x, film.height / y)),
+    );
+    return { width: x * unit, height: y * unit };
+  };
+  return [
+    { name: "film", ...film },
+    { name: "wide", ...fit(32, 18) },
+    { name: "tall", ...fit(18, 32) },
+    { name: "square", ...fit(2, 2) },
+  ];
+}
+
+export function shapes(source: Source): readonly Shape[] {
+  return source.sizes;
+}
+
+export async function encodingIssue(source: Source, { width, height }: Size) {
+  const { frameRate } = source;
+  const unsupported = `This browser cannot save H.264 at ${width} × ${height}.`;
+  if (!Number.isFinite(width + height) || width < 2 || height < 2) return unsupported;
   try {
+    const { quality } = videoConfig(source);
+    if (!(await canEncodeVideo("avc", { width, height, frameRate, quality }))) return unsupported;
+    const canvas = new OffscreenCanvas(width, height);
+    if (!canvas.getContext("2d")) return unsupported;
+    const output = new Output({ format: new Mp4OutputFormat(), target: new NullTarget() });
+    const track = new CanvasSource(canvas, videoConfig(source));
+    output.addVideoTrack(track);
     await output.start();
-    await track.add(0, 1 / frameRate);
-    await output.finalize();
+    try {
+      await track.add(0, 1 / frameRate);
+      await output.finalize();
+    } finally {
+      if (output.state !== "finalized") await output.cancel();
+    }
     return null;
   } catch {
-    await output.cancel();
-    return "The browser could not encode a test frame at this size.";
+    return unsupported;
+  }
+}
+
+let fallback: Promise<void> | undefined;
+
+export async function mp4Sound(audio: InputAudioTrack) {
+  if ((await audio.getCodec()) === "aac") return new EncodedAudioPacketSource("aac");
+  const transform = {
+    sampleRate: 48000,
+    numberOfChannels: Math.min(2, await audio.getNumberOfChannels()),
+  };
+  const quality = new Quality({ bitrate: transform.numberOfChannels * 96000 });
+  if (!(await canEncodeAudio("aac", { ...transform, quality }))) {
+    fallback ??= import("@mediabunny/aac-encoder").then((m) => m.registerAacEncoder());
+    await fallback;
+  }
+  return new AudioSampleSource({ codec: "aac", quality, transform });
+}
+
+async function checkSound(audio: InputAudioTrack, sample: AudioSample) {
+  const output = new Output({ format: new Mp4OutputFormat(), target: new NullTarget() });
+  const dest = await mp4Sound(audio);
+  output.addAudioTrack(dest);
+  await output.start();
+  try {
+    if (dest instanceof EncodedAudioPacketSource) {
+      const packet = await new EncodedPacketSink(audio).getFirstPacket();
+      if (!packet) throw new Error("No AAC packet.");
+      await dest.add(packet, { decoderConfig: (await audio.getDecoderConfig()) ?? undefined });
+    } else {
+      await dest.add(sample);
+    }
+    await output.finalize();
+  } finally {
+    if (output.state !== "finalized") await output.cancel();
   }
 }
 
 export async function openSource(file: File): Promise<Source> {
   const info: Source = {
     file,
+    sizes: [],
     duration: 0,
     width: 1080,
     height: 1920,
@@ -123,13 +188,26 @@ export async function openSource(file: File): Promise<Source> {
     if (audio) {
       if (!info.audioCodec || !(await audio.canDecode()))
         return { ...info, reason: "This browser cannot decode the sound in this file." };
-      const sample = await new AudioSampleSink(audio).getSample(await audio.getFirstTimestamp());
+      using sample = await new AudioSampleSink(audio).getSample(await audio.getFirstTimestamp());
       if (!sample) return { ...info, reason: "The first audio sample could not be read." };
-      sample.close();
+      try {
+        await checkSound(audio, sample);
+      } catch {
+        return {
+          ...info,
+          canDecode: true,
+          reason: "This browser cannot save the sound as AAC in MP4.",
+        };
+      }
     }
     info.canDecode = true;
-    info.reason = await encodingIssue(info);
-    info.canEncode = !info.reason;
+    for (const shape of candidates(info)) {
+      const issue = await encodingIssue(info, shape);
+      if (!issue) info.sizes.push(shape);
+      else if (shape.name === "film") info.reason = issue;
+    }
+    info.canEncode = info.sizes.length > 0;
+    if (info.canEncode) info.reason = null;
     return info;
   } catch {
     return {

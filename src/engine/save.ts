@@ -1,7 +1,7 @@
 import {
   type AudioCodec,
   AudioSampleSink,
-  AudioSampleSource,
+  type AudioSampleSource,
   BufferTarget,
   CanvasSource,
   EncodedAudioPacketSource,
@@ -18,15 +18,23 @@ import {
   VideoSampleSink,
   WavOutputFormat,
 } from "mediabunny";
-import type { Painter, Take } from "../score.ts";
-import { encodingIssue, inputFor, type Source, videoConfig } from "./source.ts";
+import type { Painter, People, Take } from "../score.ts";
+import {
+  encodingIssue,
+  evenSize,
+  inputFor,
+  mp4Sound,
+  type Size,
+  type Source,
+  videoConfig,
+} from "./source.ts";
 
 export type SaveOptions = {
   handle?: FileSystemFileHandle;
   signal?: AbortSignal;
   onProgress?: (fraction: number) => void;
 };
-type VideoOptions = SaveOptions & { size?: { width: number; height: number } };
+export type VideoOptions = SaveOptions & { size?: Size; people?: People | null };
 
 function soundFormat(codec: AudioCodec) {
   const formats = [
@@ -147,44 +155,33 @@ export async function saveSound(source: Source, options: SaveOptions = {}): Prom
   });
 }
 
-function picture(source: Source, painter: Painter) {
-  const { width, height, rotation } = source;
-  painter.resize(width, height);
-  if (!rotation) return { canvas: painter.canvas, rotate: null };
-  const swap = rotation % 180 !== 0;
-  const canvas = new OffscreenCanvas(swap ? height : width, swap ? width : height);
-  const context = canvas.getContext("2d");
-  if (!context) throw new Error("Could not create the rotated picture.");
-  context.translate(canvas.width / 2, canvas.height / 2);
-  context.rotate((-rotation * Math.PI) / 180);
-  return { canvas, rotate: () => context.drawImage(painter.canvas, -width / 2, -height / 2) };
-}
-
 export async function saveVideo(
-  original: Source,
+  source: Source,
   take: Take,
   painter: Painter,
   options: VideoOptions = {},
 ): Promise<File> {
   const { signal, onProgress, size } = options;
   signal?.throwIfAborted();
-  const source = !original.hasVideo && size ? { ...original, ...size } : original;
-  const issue = source === original ? original.reason : await encodingIssue(source);
-  if (issue) throw new Error(issue);
-  const { file, width, height, rotation, frameRate, duration, audioCodec } = source;
+  if (source.reason) throw new Error(source.reason);
+  const target = evenSize(size ?? source.sizes[0]);
+  const { width, height } = target;
+  if (!source.sizes.some((s) => s.width === width && s.height === height)) {
+    const issue = await encodingIssue(source, target);
+    if (issue) throw new Error(issue);
+  }
+  const { file, frameRate, duration } = source;
   const name = `${file.name.replace(/\.[^.]+$/, "")}-captioned.mp4`;
   return writeFile(new Mp4OutputFormat(), name, "video/mp4", options, async (output) => {
     using input = inputFor(file);
     const video = await input.getPrimaryVideoTrack();
     const audio = await input.getPrimaryAudioTrack();
-    const { canvas, rotate } = picture(source, painter);
-    const frames = new CanvasSource(canvas, videoConfig(source));
-    output.addVideoTrack(frames, { rotation, frameRate: video ? undefined : frameRate });
+    painter.resize(width, height);
+    const frames = new CanvasSource(painter.canvas, videoConfig(source));
+    output.addVideoTrack(frames, { frameRate: video ? undefined : frameRate });
     let sound: AsyncGenerator<number, void> | undefined;
-    if (audio && audioCodec) {
-      const dest = output.format.getSupportedAudioCodecs().includes(audioCodec)
-        ? new EncodedAudioPacketSource(audioCodec)
-        : new AudioSampleSource({ codec: "pcm-s16" });
+    if (audio) {
+      const dest = await mp4Sound(audio);
       output.addAudioTrack(dest);
       sound = audioPackets(audio, dest, signal);
     }
@@ -192,21 +189,20 @@ export async function saveVideo(
     let audioTime = -Infinity;
     const draw = async (time: number, length: number, frame: OffscreenCanvas | null) => {
       signal?.throwIfAborted();
-      painter.draw(time, frame, take);
-      rotate?.();
+      painter.draw(time, frame, take, options.people ?? null);
       await frames.add(time, length);
       while (sound && audioTime < time + length) audioTime = (await sound.next()).value ?? Infinity;
       onProgress?.(Math.max(0, Math.min(0.99, time / duration)));
     };
     try {
       if (video) {
-        const image = new OffscreenCanvas(width, height);
+        const image = new OffscreenCanvas(source.width, source.height);
         const context = image.getContext("2d");
         if (!context) throw new Error("Could not draw the source video.");
         for await (const sample of new VideoSampleSink(video).samples()) {
           try {
             if (sample.timestamp + sample.duration <= 0) continue;
-            sample.draw(context, 0, 0, width, height);
+            sample.draw(context, 0, 0, image.width, image.height);
             await draw(sample.timestamp, sample.duration, image);
           } finally {
             sample.close();

@@ -26,6 +26,8 @@ test("Chromium records a 220 Hz input, with and without a camera, then releases 
           const { startMic } = await import("/src/engine/mic.ts");
           const { openSource } = await import("/src/engine/source.ts");
           const { readSamples } = await import("/src/engine/samples.ts");
+          const { saveVideo } = await import("/src/engine/save.ts");
+          const { measure } = await import("/src/engine/voice.ts");
           const levels = [];
           const mic = await startMic({
             camera,
@@ -36,13 +38,41 @@ test("Chromium records a 220 Hz input, with and without a camera, then releases 
           const source = await openSource(file);
           if (source.reason) throw new Error(source.reason);
           const samples = await readSamples(source);
+          const canvas = new OffscreenCanvas(1, 1);
+          const video = await saveVideo(
+            source,
+            measure(samples, []),
+            {
+              canvas,
+              resize(w, h) {
+                canvas.width = w;
+                canvas.height = h;
+              },
+              draw(_t, frame) {
+                const context = canvas.getContext("2d");
+                if (frame) context.drawImage(frame, 0, 0);
+                else context.fillRect(0, 0, canvas.width, canvas.height);
+              },
+            },
+            { size: { width: 145, height: 257 } },
+          );
+          const saved = await openSource(video);
+          const decoded = await readSamples(saved);
           return {
             source,
+            saved,
+            audible: decoded.some((v) => v > 0.001),
             voiced: samples.some((v) => v > 0.001),
             level: levels.some((s) => s.level > 0.001 && Math.abs(s.pitch - 220) < 5),
             active: mic.stream.active,
           };
         }, camera);
+        assert.equal(result.source.audioCodec, "opus");
+        assert.equal(result.saved.audioCodec, "aac");
+        assert.equal(result.saved.reason, null);
+        assert.ok(result.audible);
+        assert.deepEqual([result.saved.width, result.saved.height], [144, 256]);
+        assert.ok(Math.abs(result.saved.duration - result.source.duration) < 0.08);
         assert.equal(result.source.hasVideo, camera);
         assert.equal(result.source.hasAudio, true);
         assert.ok(result.voiced && result.level && !result.active);

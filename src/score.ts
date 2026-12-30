@@ -43,10 +43,30 @@ export type Take = {
   medianHz: number | null;
 };
 
+export type Cutout = { width: number; height: number; alpha: Uint8Array };
+
+/** Where people are in the upright film. Fills up as frames are read. */
+export type People = {
+  cols: number;
+  rows: number;
+  fps: number;
+  frames: number;
+  /** Person coverage from 0 to 255, in frame, row, column order. */
+  cover: Uint8Array;
+  /** Index of the first frame of each shot. */
+  cuts: number[];
+  cutout(t: Seconds): Cutout | null;
+};
+
 /** Draws one instant. The same arguments always give the same picture. */
 export type Painter = {
   readonly canvas: HTMLCanvasElement | OffscreenCanvas;
   resize(width: number, height: number): void;
-  draw(t: Seconds, frame: CanvasImageSource | VideoFrame | null, take: Take): void;
+  draw(
+    t: Seconds,
+    frame: CanvasImageSource | VideoFrame | null,
+    take: Take,
+    people: People | null,
+  ): void;
   destroy(): void;
 };

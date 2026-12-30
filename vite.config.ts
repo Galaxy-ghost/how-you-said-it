@@ -5,6 +5,7 @@ export default defineConfig({
   optimizeDeps: {
     include: [
       "mediabunny",
+      "@mediabunny/aac-encoder",
       "@huggingface/transformers",
       "@ricky0123/vad-web/dist/models/silero",
       "onnxruntime-web/webgpu",

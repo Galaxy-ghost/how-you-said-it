@@ -51,7 +51,7 @@ test("export keeps the picture timeline, orientation and original audio", async 
     phone = join(dir, "phone.mp4"),
     vfr = join(dir, "vfr.mp4"),
     audio = join(dir, "audio.m4a"),
-    mute = join(dir, "mute.mp4");
+    mute = join(dir, "mute.webm");
   ffmpeg(
     "-f",
     "lavfi",
@@ -61,6 +61,8 @@ test("export keeps the picture timeline, orientation and original audio", async 
     "lavfi",
     "-i",
     "sine=duration=2:sample_rate=48000",
+    "-vf",
+    "drawbox=288:0:32:32:white:fill",
     "-c:v",
     "libx264",
     "-c:a",
@@ -80,7 +82,7 @@ test("export keeps the picture timeline, orientation and original audio", async 
     vfr,
   );
   ffmpeg("-i", normal, "-vn", "-c", "copy", audio);
-  ffmpeg("-i", normal, "-an", "-c", "copy", mute);
+  ffmpeg("-i", normal, "-an", "-vf", "scale=321:181,setsar=1,format=yuv420p", "-c:v", "libvpx-vp9", mute);
   const scene = join(dir, "scene.mp4");
   copyFileSync(".audit/design/shared/scene.mp4", scene);
   await browser(async (page) => {
@@ -122,7 +124,7 @@ test("export keeps the picture timeline, orientation and original audio", async 
         const cancel = new AbortController();
         const options = {
           handle: source.file.name === "scene.mp4" ? undefined : handle,
-          size: { width: 144, height: 256 },
+          size: source.hasVideo ? undefined : { width: 144, height: 256 },
         };
         const error = await saveVideo(source, take, painter, {
           ...options,
@@ -166,12 +168,19 @@ test("export keeps the picture timeline, orientation and original audio", async 
       );
       assert.deepEqual(
         [stream.width, stream.height],
-        input === audio ? [144, 256] : input === scene ? [1440, 1080] : [320, 180],
+        input === audio
+          ? [144, 256]
+          : input === scene
+            ? [1440, 1080]
+            : input === phone
+              ? [180, 320]
+              : [320, 180],
       );
       if (input === phone) {
-        assert.equal(stream.side_data_list[0].rotation, 90);
+        assert.ok(!stream.side_data_list?.some((s) => s.rotation));
         assert.deepEqual([result.source.width, result.source.height], [180, 320]);
       }
+      if (input === mute) assert.deepEqual([result.source.width, result.source.height], [321, 181]);
       if (input === audio) assert.equal(stream.avg_frame_rate, "30/1");
       else {
         const a = times(input),
@@ -186,9 +195,17 @@ test("export keeps the picture timeline, orientation and original audio", async 
         assert.equal(hash(input), hash(extract));
         assert.equal(hash(input), hash(out));
       } else assert.equal(dst.streams.length, 1);
-      assert.ok(Math.abs(pixel(out, "0.30") - (input === scene ? pixel(input, "0.30") : 0)) < 40);
+      assert.ok(
+        Math.abs(
+          pixel(out, "0.30") - (input === scene || input === phone ? pixel(input, "0.30") : 0),
+        ) < 40,
+      );
       assert.ok(pixel(out, "0.75") > 220);
-      assert.ok(Math.abs(pixel(out, "1.75") - (input === scene ? pixel(input, "1.75") : 0)) < 40);
+      assert.ok(
+        Math.abs(
+          pixel(out, "1.75") - (input === scene || input === phone ? pixel(input, "1.75") : 0),
+        ) < 40,
+      );
     }
   });
 });
