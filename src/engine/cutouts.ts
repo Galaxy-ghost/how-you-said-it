@@ -92,7 +92,10 @@ export class Cutouts implements People {
     }
   }
 
-  cutout(t: number): Cutout | null {
+  timeAt(frame: number) {
+    return this.film[frame]?.start ?? Infinity;
+  }
+  frameAt(t: number) {
     let lo = 0,
       hi = this.frames;
     while (lo < hi) {
@@ -100,7 +103,10 @@ export class Cutouts implements People {
       if (this.film[mid].start <= t) lo = mid + 1;
       else hi = mid;
     }
-    const frame = this.film[lo - 1];
+    return lo - 1;
+  }
+  cutout(t: number): Cutout | null {
+    const frame = this.film[this.frameAt(t)];
     if (!frame?.runs.length || t >= frame.end) return null;
     const width = this.width;
     const alpha = new Uint8Array(width * height);

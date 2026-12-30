@@ -55,6 +55,8 @@ export type People = {
   cover: Uint8Array;
   /** Index of the first frame of each shot. */
   cuts: number[];
+  frameAt(t: Seconds): number;
+  timeAt(frame: number): Seconds;
   cutout(t: Seconds): Cutout | null;
 };
 
