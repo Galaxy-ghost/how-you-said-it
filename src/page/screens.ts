@@ -114,6 +114,8 @@ const seldom = (slabs: Slab[]): Group => ({
   kind: "small",
   slabs: slabs.map((s) => ({ ...s, tone: "quiet" })),
 });
+// A phone has room for these side by side, a column on a computer has not.
+const few = (a: Context, slabs: Slab[]): Group => ({ kind: a.phone ? "row" : "small", slabs });
 const back = (a: Context, text = "Back to the film") => slab("back", text, { act: a.do.back });
 const credit = { note: "credit" };
 const done = (small: string) =>
@@ -438,17 +440,14 @@ export const SCREENS: Record<State["ui"], (a: Context) => Screen> = {
           `${a.job.name} (${a.job.bytes}) is in your downloads. ${Math.round(a.duration)} seconds.`,
         ),
       ],
-      {
-        kind: a.phone ? "row" : "small",
-        slabs: [
-          back(a),
-          slab("subtitles", "The subtitles", {
-            off: !a.take.words.length,
-            act: a.do.saveSubtitles,
-            weight: 0.4,
-          }),
-        ],
-      },
+      few(a, [
+        back(a),
+        slab("subtitles", "The subtitles", {
+          off: !a.take.words.length,
+          act: a.do.saveSubtitles,
+          weight: 0.4,
+        }),
+      ]),
     ],
     lands: [1.7, 1],
     lines: 3,
@@ -540,7 +539,7 @@ export const SCREENS: Record<State["ui"], (a: Context) => Screen> = {
   }),
   unsaveable: (a: Context) => ({
     say: "",
-    make: [others(a), [back(a)]],
+    make: [few(a, others(a)), [back(a)]],
     lands: [1.6, 1],
     told: {
       sky: 0.7,
