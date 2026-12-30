@@ -177,7 +177,7 @@ export async function saveVideo(
     const video = await input.getPrimaryVideoTrack();
     const audio = await input.getPrimaryAudioTrack();
     painter.resize(width, height);
-    const frames = new CanvasSource(painter.canvas, videoConfig(source));
+    const frames = new CanvasSource(painter.canvas, videoConfig(source, target));
     output.addVideoTrack(frames, { frameRate: video ? undefined : frameRate });
     let sound: AsyncGenerator<number, void> | undefined;
     if (audio) {

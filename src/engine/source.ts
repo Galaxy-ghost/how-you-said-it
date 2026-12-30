@@ -33,7 +33,6 @@ export type Source = {
   height: number;
   rotation: Rotation;
   frameRate: number;
-  bitrate: number;
   hasVideo: boolean;
   hasAudio: boolean;
   audioCodec: AudioCodec | null;
@@ -49,8 +48,10 @@ export function inputFor(file: File) {
   });
 }
 
-export function videoConfig(source: Source) {
-  return { codec: "avc", quality: new Quality({ bitrate: source.bitrate }) } as const;
+export function videoConfig({ frameRate }: Source, { width, height }: Size) {
+  const bits = Math.ceil(width * height * frameRate * 0.15);
+  const bitrate = Math.min(50_000_000, Math.max(500_000, bits));
+  return { codec: "avc", quality: new Quality({ bitrate }) } as const;
 }
 
 export function evenSize({ width, height }: Size): Size {
@@ -83,12 +84,13 @@ export async function encodingIssue(source: Source, { width, height }: Size) {
   const unsupported = `This browser cannot save H.264 at ${width} × ${height}.`;
   if (!Number.isFinite(width + height) || width < 2 || height < 2) return unsupported;
   try {
-    const { quality } = videoConfig(source);
-    if (!(await canEncodeVideo("avc", { width, height, frameRate, quality }))) return unsupported;
+    const config = videoConfig(source, { width, height });
+    if (!(await canEncodeVideo("avc", { width, height, frameRate, quality: config.quality })))
+      return unsupported;
     const canvas = new OffscreenCanvas(width, height);
     if (!canvas.getContext("2d")) return unsupported;
     const output = new Output({ format: new Mp4OutputFormat(), target: new NullTarget() });
-    const track = new CanvasSource(canvas, videoConfig(source));
+    const track = new CanvasSource(canvas, config);
     output.addVideoTrack(track);
     await output.start();
     try {
@@ -154,7 +156,6 @@ export async function openSource(file: File): Promise<Source> {
     height: 1920,
     rotation: 0,
     frameRate: 30,
-    bitrate: 8000000,
     hasVideo: false,
     hasAudio: false,
     audioCodec: null,
@@ -183,11 +184,6 @@ export async function openSource(file: File): Promise<Source> {
       const stats = await video.computePacketStats(120);
       if (Number.isFinite(stats.averagePacketRate) && stats.averagePacketRate > 0)
         info.frameRate = stats.averagePacketRate;
-      const bitrate = (await video.getAverageBitrate()) ?? stats.averageBitrate;
-      if (Number.isFinite(bitrate))
-        info.bitrate = Math.ceil(
-          Math.max(500000, bitrate * 1.5, info.width * info.height * info.frameRate * 0.15),
-        );
       if (!(await video.canDecode()))
         return { ...info, reason: "This browser cannot decode the picture in this file." };
       const frame = await new VideoSampleSink(video).getSample(await video.getFirstTimestamp());
