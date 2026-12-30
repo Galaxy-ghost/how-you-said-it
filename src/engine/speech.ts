@@ -1,7 +1,7 @@
 import type { HeardWord } from "../score.ts";
 import { isWeak, SAMPLE_RATE } from "./voice.ts";
 
-type Span = { start: number; end: number };
+export type Span = { start: number; end: number };
 const step = 512 / SAMPLE_RATE;
 
 // Silero sees 32 ms at a time. Keep enough context around consonants without
@@ -90,7 +90,7 @@ export function align(chunks: Chunk[], piece: Span, spans: Span[]) {
 
 // Whisper sometimes attaches a stressed vowel to the preceding article,
 // then assigns only the quiet consonant tail to the phrase's last word.
-export function refineEndings(words: HeardWord[], samples: Float32Array) {
+export function refineEndings(words: HeardWord[], samples: Float32Array, offset: number) {
   for (let i = 1; i < words.length; i++) {
     const word = words[i],
       prev = words[i - 1];
@@ -102,8 +102,8 @@ export function refineEndings(words: HeardWord[], samples: Float32Array) {
       prev.end - prev.start > 0.25
     ) {
       const earliest = Math.max(prev.start + 0.14, word.start - 0.24);
-      const boundary = Math.round(word.start * SAMPLE_RATE);
-      const first = Math.round(earliest * SAMPLE_RATE);
+      const boundary = Math.round(word.start * SAMPLE_RATE) - offset;
+      const first = Math.round(earliest * SAMPLE_RATE) - offset;
       let before = 0,
         after = 0;
       for (let j = first; j < boundary; j++) before += samples[j] ** 2;

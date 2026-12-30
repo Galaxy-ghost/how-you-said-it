@@ -5,8 +5,8 @@ import wasm from "onnxruntime-web/ort-wasm-simd-threaded.asyncify.wasm?url";
 import * as ort from "onnxruntime-web/webgpu";
 import type { HeardWord } from "../score.ts";
 import type { Reply, Request } from "./listen.ts";
-import { align, phrases, pieces, refineEndings } from "./speech.ts";
-import { measure, SAMPLE_RATE } from "./voice.ts";
+import { align, phrases, refineEndings, type Span } from "./speech.ts";
+import { PITCH_MARGIN, SAMPLE_RATE, voiceAnalysis } from "./voice.ts";
 
 ort.env.wasm.wasmPaths = { wasm: new URL(wasm, self.location.href).href };
 ort.env.wasm.numThreads = 1;
@@ -18,17 +18,37 @@ if (import.meta.env.VITE_MODEL_PATH) {
 function send(message: Reply) {
   self.postMessage(message);
 }
-async function activity(samples: Float32Array) {
+// Only one request is outstanding. The page keeps the original PCM for live edits and retries.
+function request<T>(message: Reply) {
+  return new Promise<T>((resolve) => {
+    self.onmessage = ({ data }: MessageEvent<T>) => resolve(data);
+    send(message);
+  });
+}
+
+async function activity(length: number, analysis: ReturnType<typeof voiceAnalysis>) {
   const model = await Silero.new(ort, async () => (await fetch(vad)).arrayBuffer());
   const scores = [];
   try {
     const frame = new Float32Array(512);
-    for (let i = 0; i < samples.length; i += 512) {
-      frame.fill(0);
-      frame.set(samples.subarray(i, i + 512));
-      scores.push((await model.process(frame)).isSpeech);
+    // Twenty seconds contains whole 512-sample Silero frames and 160-sample analysis hops.
+    const block = 20 * SAMPLE_RATE;
+    for (let start = 0; start < length; start += block) {
+      const end = Math.min(start + block, length);
+      const from = Math.max(0, start - PITCH_MARGIN);
+      const samples = await request<Float32Array>({
+        stage: "read",
+        start: from,
+        end: Math.min(length, end + PITCH_MARGIN),
+      });
+      analysis.add(samples, start, end);
+      for (let i = start; i < end; i += 512) {
+        frame.fill(0);
+        frame.set(samples.subarray(i - from, i - from + 512));
+        scores.push((await model.process(frame)).isSpeech);
+      }
     }
-    return phrases(scores, samples.length / SAMPLE_RATE);
+    return phrases(scores, length / SAMPLE_RATE);
   } finally {
     await model.release();
   }
@@ -68,19 +88,25 @@ async function detectLanguage(asr: Whisper, audio: Float32Array) {
   return token.match(/<\|([a-z]{2,3})\|>/)?.[1] ?? "en";
 }
 
-async function run({ samples, language, harder }: Request) {
-  const spans = await activity(samples);
+async function run({ length, language, harder }: Request) {
+  const analysis = voiceAnalysis(length);
+  const spans = await activity(length, analysis);
   const words: HeardWord[] = [];
   if (spans.length) {
     const adapter = await navigator.gpu?.requestAdapter();
     const name = harder ? "small" : "base";
     let gpu = !!adapter?.features.has("shader-f16");
     let model: Whisper | undefined;
-    for (const part of pieces(samples, spans)) {
-      const audio = samples.subarray(
-        Math.round(part.start * SAMPLE_RATE),
-        Math.round(part.end * SAMPLE_RATE),
-      );
+    const parts = await request<Span[]>({ stage: "spans", spans });
+    for (const part of parts) {
+      const start = Math.round(part.start * SAMPLE_RATE);
+      const end = Math.round(part.end * SAMPLE_RATE);
+      const samples = await request<Float32Array>({
+        stage: "read",
+        start,
+        end: Math.min(length, end + 0.24 * SAMPLE_RATE),
+      });
+      const audio = samples.subarray(0, end - start);
       const transcribe = async (asr: Whisper) => {
         language ??= await detectLanguage(asr, audio);
         return asr(audio, { return_timestamps: "word", language, task: "transcribe" });
@@ -96,13 +122,13 @@ async function run({ samples, language, harder }: Request) {
         result = await transcribe(model);
       }
       const batch = align(result.chunks ?? [], part, spans);
-      if (language === "en" || language === "english") refineEndings(batch, samples);
+      if (language === "en" || language === "english") refineEndings(batch, samples, start);
       words.push(...batch);
       send({ stage: "listen", language, seconds: part.end, words: batch });
     }
   }
-  send({ stage: "listen", language, seconds: samples.length / SAMPLE_RATE, words: [] });
-  send({ stage: "done", take: measure(samples, words) });
+  send({ stage: "listen", language, seconds: length / SAMPLE_RATE, words: [] });
+  send({ stage: "done", take: analysis.finish(words) });
 }
 self.onmessage = ({ data }: MessageEvent<Request>) => {
   run(data).catch((error) => send({ stage: "error", message: error.message ?? String(error) }));

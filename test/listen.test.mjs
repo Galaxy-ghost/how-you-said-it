@@ -29,7 +29,21 @@ test("Whisper hears the scene once, skips silence and releases on cancel", { tim
           else bytes = Math.max(bytes, event.loaded);
         },
       });
+      const { measure } = await import("/src/engine/voice.ts");
+      const whole = measure(
+        samples,
+        parts.flatMap((p) => p.words),
+      );
       return {
+        sameAnalysis:
+          whole.duration === take.duration &&
+          whole.medianHz === take.medianHz &&
+          whole.envelope.every((v, i) => v === take.envelope[i]) &&
+          whole.words.every(
+            (w, i) =>
+              w.force === take.words[i].force &&
+              w.pitch.every((v, j) => v === take.words[i].pitch[j]),
+          ),
         cancel: await aborted,
         silent: silence.words.length,
         parts,
@@ -39,6 +53,7 @@ test("Whisper hears the scene once, skips silence and releases on cancel", { tim
       };
     });
     assert.equal(result.silent, 0);
+    assert.ok(result.sameAnalysis);
     assert.equal(result.cancel, "AbortError");
     assert.ok(result.bytes > 1000000);
     assert.equal(result.parts.at(-1).seconds, result.duration);
