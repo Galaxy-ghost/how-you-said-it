@@ -9,7 +9,7 @@ export async function browser(run, args = []) {
         process.env.MODEL_PATH ?? "/.audit/engine/models/",
       ),
     },
-    server: { host: "127.0.0.1", port: 0 },
+    server: { host: "127.0.0.1", port: 0, hmr: false },
   });
   try {
     await server.listen();

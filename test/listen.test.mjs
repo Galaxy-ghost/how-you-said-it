@@ -6,10 +6,15 @@ test("Whisper hears the scene once, skips silence and releases on cancel", { tim
   browser(async (page) => {
     const result = await page.evaluate(async () => {
       const { listen } = await import("/src/engine/listen.ts");
-      const sound = await (await fetch("/.audit/design/shared/scene.mp4")).arrayBuffer();
-      const samples = (
-        await new OfflineAudioContext(1, 16000, 16000).decodeAudioData(sound)
-      ).getChannelData(0);
+      const { openSource } = await import("/src/engine/source.ts");
+      const { readSamples } = await import("/src/engine/samples.ts");
+      const file = new File(
+        [await (await fetch("/.audit/design/shared/scene.mp4")).blob()],
+        "scene.mp4",
+      );
+      const source = await openSource(file);
+      if (source.reason) throw new Error(source.reason);
+      const samples = await readSamples(source);
       const silence = await listen(new Float32Array(64000));
       const controller = new AbortController();
       const aborted = listen(samples, { signal: controller.signal }).catch((e) => e.name);

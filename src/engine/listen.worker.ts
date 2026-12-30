@@ -22,8 +22,10 @@ async function activity(samples: Float32Array) {
   const model = await Silero.new(ort, async () => (await fetch(vad)).arrayBuffer());
   const scores = [];
   try {
+    const frame = new Float32Array(512);
     for (let i = 0; i < samples.length; i += 512) {
-      const frame = samples.subarray(i, i + 512);
+      frame.fill(0);
+      frame.set(samples.subarray(i, i + 512));
       scores.push((await model.process(frame)).isSpeech);
     }
     return phrases(scores, samples.length / SAMPLE_RATE);
