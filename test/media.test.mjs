@@ -120,7 +120,10 @@ test("export keeps the picture timeline, orientation and original audio", async 
           create: true,
         });
         const cancel = new AbortController();
-        const options = { handle, size: { width: 144, height: 256 } };
+        const options = {
+          handle: source.file.name === "scene.mp4" ? undefined : handle,
+          size: { width: 144, height: 256 },
+        };
         const error = await saveVideo(source, take, painter, {
           ...options,
           signal: cancel.signal,
@@ -142,11 +145,13 @@ test("export keeps the picture timeline, orientation and original audio", async 
           error,
           progress,
           samples: samples.length,
+          files: await Array.fromAsync((await navigator.storage.getDirectory()).keys()),
 
           sound: sound && (await encode(sound)),
         };
       });
       assert.equal(result.error, "AbortError");
+      assert.deepEqual(result.files, ["test.mp4"]);
       assert.equal(result.progress.at(-1), 1);
       assert.ok(Math.abs(result.samples - result.source.duration * 16000) < 2);
       const out = `${input}.out.mp4`;
