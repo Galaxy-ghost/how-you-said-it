@@ -170,7 +170,15 @@ export async function saveVideo(
     using input = inputFor(file);
     const video = await input.getPrimaryVideoTrack();
     const audio = await input.getPrimaryAudioTrack();
-    painter.resize(width, height);
+    const drawingError = (cause?: unknown) =>
+      new Error(`Could not draw ${width} × ${height}. Try a smaller size or close other tabs.`, {
+        cause,
+      });
+    try {
+      painter.resize(width, height);
+    } catch (error) {
+      throw drawingError(error);
+    }
     const frames = new CanvasSource(painter.canvas, videoConfig(source, target));
     output.addVideoTrack(frames, { frameRate: video ? undefined : frameRate });
     let sound: AsyncGenerator<number, void> | undefined;
@@ -183,7 +191,11 @@ export async function saveVideo(
     let audioTime = -Infinity;
     const draw = async (time: number, length: number, frame: OffscreenCanvas | null) => {
       signal?.throwIfAborted();
-      painter.draw(time, frame, take, options.people ?? null);
+      try {
+        painter.draw(time, frame, take, options.people ?? null);
+      } catch (error) {
+        throw drawingError(error);
+      }
       await frames.add(time, length);
       while (sound && audioTime < time + length) audioTime = (await sound.next()).value ?? Infinity;
       onProgress?.(Math.max(0, Math.min(0.99, time / duration)));
@@ -192,11 +204,12 @@ export async function saveVideo(
       if (video) {
         const image = new OffscreenCanvas(source.width, source.height);
         const context = image.getContext("2d");
-        if (!context) throw new Error("Could not draw the source video.");
+        if (!context) throw drawingError();
         for await (const sample of new VideoSampleSink(video).samples()) {
           try {
             if (sample.timestamp + sample.duration <= 0) continue;
             sample.draw(context, 0, 0, image.width, image.height);
+            if (context.isContextLost?.()) throw drawingError();
             await draw(sample.timestamp, sample.duration, image);
           } finally {
             sample.close();

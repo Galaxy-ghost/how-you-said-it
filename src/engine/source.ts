@@ -79,11 +79,28 @@ export function shapes(source: Source): readonly Shape[] {
   return source.sizes;
 }
 
+// The painter uploads the upright source as a texture and draws into output-sized renderbuffers.
+function drawingLimits() {
+  const gl = new OffscreenCanvas(1, 1).getContext("webgl2");
+  if (!gl) return null;
+  const texture = gl.getParameter(gl.MAX_TEXTURE_SIZE);
+  const output = Math.min(texture, gl.getParameter(gl.MAX_RENDERBUFFER_SIZE));
+  gl.getExtension("WEBGL_lose_context")?.loseContext();
+  return output > 0 ? { texture, output } : null;
+}
+
+let limits: ReturnType<typeof drawingLimits>;
+
 export async function encodingIssue(source: Source, { width, height }: Size) {
   const { frameRate } = source;
   const unsupported = `This browser cannot save H.264 at ${width} × ${height}.`;
   if (!Number.isFinite(width + height) || width < 2 || height < 2) return unsupported;
   try {
+    if (limits === undefined) limits = drawingLimits();
+    if (limits && source.hasVideo && Math.max(source.width, source.height) > limits.texture)
+      return "This picture is too large for the graphics device. Try a smaller source video.";
+    if (limits && Math.max(width, height) > limits.output)
+      return `This graphics device cannot draw ${width} × ${height}. Try a smaller size.`;
     const config = videoConfig(source, { width, height });
     if (!(await canEncodeVideo("avc", { width, height, frameRate, quality: config.quality })))
       return unsupported;
