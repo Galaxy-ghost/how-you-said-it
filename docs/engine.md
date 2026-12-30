@@ -29,9 +29,9 @@ The worker downloads one 12.21 MB [ONNX conversion](https://huggingface.co/click
 
 `correct(take, wordId, newText)` returns a new `take`, `changedIds`, `similarIds` and an optional `correction`. Pass `true` as the fourth argument to change only this occurrence without learning a rule. Call `rememberCorrection(correction)` when the correction is present. Call `listCorrections()` to read learned pairs and `forgetCorrection(heard)` to remove one. Use `applyCorrections(take, rules)` for a transcript supplied by the page.
 
-Matching ignores letter case and punctuation at the edges. English words up to three letters and the common words listed in `corrections.ts`, including "there", change only at the selected position. Other exact matches change together. Similar sounds are suggestions only.
+Matching ignores letter case and punctuation at the edges. Edits stay local for the existing English common words, uncapitalized Latin words of up to three letters, and words of up to four graphemes in any script heard at least three times and in at least 1% of the recognized words. Other exact matches change together. Similar sounds are suggestions only.
 
-To join two words, edit the first. The engine includes the next word if the gap is under 450 ms and the replacement sounds like both words together. To split a word, enter spaces. The first part keeps the original ID and hearing. Continuations have new IDs and an empty `heard`. The group keeps its start and end.
+To join two words, edit the first. The engine includes the next word if the gap is under 450 ms and the replacement sounds like both words together. To split a word, enter spaces. The first part keeps the original ID and hearing. Continuations have new IDs and an empty `heard`. The group keeps its start and end. A separate edit to a continuation preserves that part and its timing when the first part changes.
 
 ## Saving
 

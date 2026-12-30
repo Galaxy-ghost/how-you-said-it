@@ -15,8 +15,22 @@ export function key(text: string) {
     .replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, "");
 }
 
-function individual(heard: string) {
-  return common.has(heard) || /^[a-z']{1,3}$/u.test(heard);
+const characters = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+
+function individual(take: Take, heard: string) {
+  if (common.has(heard)) return true;
+  if (heard.includes(" ") || Array.from(characters.segment(heard)).length > 4) return false;
+  let count = 0,
+    total = 0,
+    capitalized = false;
+  for (const word of take.words) {
+    if (!word.heard) continue;
+    total++;
+    if (key(word.heard) !== heard) continue;
+    count++;
+    if (/\p{Lu}/u.test(word.heard)) capitalized = true;
+  }
+  return (!capitalized && /^[a-z']{1,3}$/u.test(heard)) || count >= Math.max(3, total * 0.01);
 }
 
 function sound(text: string) {
@@ -67,6 +81,7 @@ function replacement(group: Word[], text: string, nextId: () => number) {
     }
     return {
       ...first,
+      ...(!heard && { editedContinuation: true }),
       id: i === 0 ? first.id : nextId(),
       heard: i === 0 ? heard : "",
       text: i === parts.length - 1 && !/\p{P}$/u.test(part) ? part + ending : part,
@@ -87,7 +102,8 @@ function replace(take: Take, rule: Correction, only: number | undefined) {
     const current = take.words[i];
     const last = take.words[i + 1];
     const matchPair =
-      last &&
+      current.heard &&
+      last?.heard &&
       last.id >= 0 &&
       last.start - current.end < 0.45 &&
       key(`${current.heard} ${last.heard}`) === rule.heard;
@@ -100,7 +116,11 @@ function replace(take: Take, rule: Correction, only: number | undefined) {
       continue;
     }
     let end = i + (matchPair ? 2 : 1);
-    while (end < take.words.length && take.words[end].id >= 0 && !take.words[end].heard) end++;
+    while (current.heard && end < take.words.length) {
+      const next = take.words[end];
+      if (next.id < 0 || next.heard || "editedContinuation" in next) break;
+      end++;
+    }
     const before = take.words.slice(i, end);
     if (before.map((w) => w.text).join(" ") === rule.text) {
       words.push(...before);
@@ -123,6 +143,7 @@ export function correct(take: Take, wordId: number, newText: string, only = fals
   if (!current || !text) throw new Error("Choose a word and enter its correction.");
   let heard = key(current.heard);
   if (
+    heard &&
     next?.heard &&
     next.start - current.end < 0.45 &&
     !/\s/u.test(text) &&
@@ -131,7 +152,7 @@ export function correct(take: Take, wordId: number, newText: string, only = fals
   ) {
     heard = key(`${current.heard} ${next.heard}`);
   }
-  const local = only || !heard || individual(heard);
+  const local = only || !heard || individual(take, heard);
   const rule = { heard, text };
   const result = replace(take, rule, local ? wordId : undefined);
   const changed = new Set(result.changedIds);
@@ -150,7 +171,7 @@ export function correct(take: Take, wordId: number, newText: string, only = fals
 
 export function applyCorrections(take: Take, rules: Correction[]) {
   return rules
-    .filter((rule) => rule.heard && rule.text.trim() && !individual(rule.heard))
+    .filter((rule) => rule.heard && rule.text.trim() && !individual(take, rule.heard))
     .reduce((result, rule) => replace(result, rule, undefined).take, take);
 }
 
@@ -169,7 +190,7 @@ export function listCorrections(): Correction[] {
 }
 
 export function rememberCorrection(rule: Correction) {
-  if (!rule.heard || individual(rule.heard) || !rule.text.trim()) return;
+  if (!rule.heard || common.has(rule.heard) || !rule.text.trim()) return;
   const rest = listCorrections().filter((r) => r.heard !== rule.heard);
   localStorage.setItem(storageKey, JSON.stringify([...rest, rule]));
 }
