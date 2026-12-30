@@ -67,3 +67,34 @@ test("browser remembers and forgets a correction across reloads", () =>
     });
     assert.deepEqual(names, [[{ heard: "kaden", text: "Kayden" }], []]);
   }));
+
+test("frequent short words stay local across scripts, but short names still repeat", () => {
+  for (const word of ["的", "は", "pero", "και", "من"]) {
+    const original = take(word, "other", word, "more", word);
+    const edit = correct(original, 0, "fix");
+    assert.deepEqual(edit.changedIds, [0], word);
+    assert.equal(edit.correction, null);
+    assert.deepEqual(applyCorrections(original, [{ heard: word, text: "fix" }]), original);
+  }
+  for (const name of ["Ana", "李", "김"]) {
+    const original = take(name, "other", name);
+    const edit = correct(original, 0, "Name");
+    assert.deepEqual(edit.changedIds, [0, 2], name);
+    assert.ok(edit.correction);
+    assert.deepEqual(applyCorrections(original, [edit.correction]), edit.take);
+  }
+});
+
+test("editing the start of a split preserves a one-off edit to its end", () => {
+  const split = correct(take("Barbara", "Barbara"), 0, "Barb Ra").take;
+  const tail = split.words[1];
+  const local = correct(split, tail.id, "Ray", true).take;
+  const change = correct(local, 0, "Babs");
+  assert.deepEqual(
+    change.take.words.map((w) => w.text),
+    ["Babs", "Ray", "Babs"],
+  );
+  assert.deepEqual(change.take.words[1], local.words[1]);
+  assert.equal(change.take.words[0].end, tail.start);
+  assert.ok(!change.changedIds.includes(tail.id));
+});

@@ -258,3 +258,42 @@ test("loss of drawing storage reports the size and discards the export", (t) =>
     },
     ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
   ));
+
+test("a second film uses the pinned people model with its network disconnected", (t) =>
+  browser(async (page) => {
+    const portrait = (name, duration) =>
+      media(
+        t,
+        name,
+        "-ss",
+        "12.5",
+        "-i",
+        ".audit/design/shared/scene.mp4",
+        "-t",
+        duration,
+        "-an",
+        "-vf",
+        "crop=810:1080,scale=360:480",
+        "-c:v",
+        "libx264",
+      );
+    const find = async (file) => {
+      assert.equal(await load(page, file), null);
+      return page.evaluate(async () => {
+        const { findPeople } = await import("/src/engine/people.ts");
+        return !!(await findPeople(window.source)).cutout(0.02);
+      });
+    };
+    assert.ok(await find(portrait("one.mp4", "0.12")));
+    await page.context().route("**/*.onnx", (route) => route.abort("internetdisconnected"));
+    assert.ok(await find(portrait("two.mp4", "0.2")));
+    const urls = await page.evaluate(async () => {
+      const names = await caches.keys();
+      return (await Promise.all(names.map(async (name) => (await caches.open(name)).keys())))
+        .flat()
+        .map((k) => k.url);
+    });
+    assert.ok(
+      urls.some((url) => /pp-humansegv2-lite-onnx\/resolve\/[a-f0-9]{40}\/model.onnx$/.test(url)),
+    );
+  }));

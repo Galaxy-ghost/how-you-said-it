@@ -92,3 +92,23 @@ test("CJK units, quiet cuts, speech gaps and out-of-range words", async () => {
   assert.ok(cut[0].end >= 25 && cut[0].end < 26);
   assert.equal(cut[0].end, cut[1].start);
 });
+
+test("the speech worker requests a bounded slice of a two-hour recording", () =>
+  browser(async (page) => {
+    const first = await page.evaluate(async () => {
+      const worker = new Worker("/src/engine/listen.worker.ts", { type: "module" });
+      try {
+        const message = new Promise((resolve, reject) => {
+          worker.onmessage = (e) => resolve(e.data);
+          worker.onerror = (e) => reject(new Error(e.message));
+        });
+        worker.postMessage({ length: 7200 * 16000 });
+        return await message;
+      } finally {
+        worker.terminate();
+      }
+    });
+    assert.equal(first.stage, "read");
+    assert.equal(first.start, 0);
+    assert.ok(first.end > 0 && first.end <= 30 * 16000);
+  }));
