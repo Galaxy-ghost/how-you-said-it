@@ -54,7 +54,7 @@ function verify(file, still) {
   assert.equal(b.length, a.length);
   const difference = a.reduce((n, v, i) => n + Math.abs(v - b[i]), 0) / a.length;
   console.log("Mean RGB difference", difference);
-  assert.ok(difference < 10);
+  assert.ok(difference < 5);
 }
 async function walk(page, phone, dir, url) {
   const errors = [],
